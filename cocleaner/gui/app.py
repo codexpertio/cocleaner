@@ -13,6 +13,7 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 from .. import __version__  # noqa: E402
 from ..core import history, update  # noqa: E402
 from ..platform import WINDOWS, Context, helper, monitor, target_uid, updater  # noqa: E402
+from . import compat  # noqa: E402
 from .clean import CleanPage  # noqa: E402
 from .common import in_background, name, tell, ui  # noqa: E402
 from .memory import MemoryPage  # noqa: E402
@@ -64,7 +65,7 @@ class Window(Adw.ApplicationWindow):
             self.menu.append(line)
         self.menu.connect("row-activated", lambda _, line: self.go(PAGES[line.get_index()][0]))
 
-        side = Adw.ToolbarView(content=self.menu)
+        side = compat.ToolbarView(content=self.menu)
         side.add_top_bar(Adw.HeaderBar())
 
         header = Adw.HeaderBar()
@@ -79,22 +80,25 @@ class Window(Adw.ApplicationWindow):
         name(more, "Menu")
         header.pack_end(more)
         header.pack_end(self.refresh)
-        main = Adw.ToolbarView(content=self.stack)
+        main = compat.ToolbarView(content=self.stack)
         main.add_top_bar(header)
-        self.banner = Adw.Banner(button_label="Update")
+        self.banner = compat.Banner(button_label="Update")
         self.banner.connect("button-clicked", lambda _: self._update())
         main.add_top_bar(self.banner)
         self.release = None
         self.updating = False
 
-        self.content = Adw.NavigationPage(child=main, title="Overview")
-        self.split = Adw.NavigationSplitView(
-            sidebar=Adw.NavigationPage(child=side, title="CoCleaner"), content=self.content,
+        self.content = compat.NavigationPage(child=main, title="Overview")
+        self.split = compat.NavigationSplitView(
+            sidebar=compat.NavigationPage(child=side, title="CoCleaner"), content=self.content,
             min_sidebar_width=190, max_sidebar_width=230, show_content=True,
         )
+        compat.add_back_button(self.split, header)
         self.toasts = Adw.ToastOverlay(child=self.split)
         self.set_content(self.toasts)
-        for width, view in ((860, self.uninstall.split), (640, self.split)):
+        # Before libadwaita 1.4 the split views fold by themselves.
+        widths = ((860, self.uninstall.split), (640, self.split)) if hasattr(Adw, "Breakpoint") else ()
+        for width, view in widths:
             point = Adw.Breakpoint.new(Adw.BreakpointCondition.parse(f"max-width: {width}sp"))
             point.add_setter(view, "collapsed", True)
             if view is self.split:  # only one breakpoint applies at a time
@@ -141,7 +145,7 @@ class Window(Adw.ApplicationWindow):
             self.clean.rescan()
 
     def toast(self, text: str) -> None:
-        self.toasts.add_toast(Adw.Toast(title=text, use_markup=False, timeout=4))
+        self.toasts.add_toast(compat.toast(text))
 
     def _search(self) -> None:
         self.go("uninstall")
@@ -177,7 +181,7 @@ class Window(Adw.ApplicationWindow):
 
     def _update(self) -> None:
         if not updater.can_install():
-            Gtk.UriLauncher(uri=update.PAGE).launch(self, None, None)
+            compat.open_uri(self, update.PAGE)
             return
         if self.clean.busy or self.uninstall.busy:
             self.toast("Still working. Update when it is done.")
@@ -208,22 +212,15 @@ class Window(Adw.ApplicationWindow):
         )
 
     def _shortcuts(self) -> None:
-        section = Gtk.ShortcutsSection(visible=True)
-        listing = Gtk.ShortcutsGroup(title="General")
-        for title, keys in SHORTCUTS:
-            listing.append(Gtk.ShortcutsShortcut(title=title, accelerator=keys))
-        section.append(listing)
-        window = Gtk.ShortcutsWindow(transient_for=self, modal=True)
-        window.set_child(section)
-        window.present()
+        compat.shortcuts(self, SHORTCUTS)
 
     def _about(self) -> None:
-        Adw.AboutDialog(
-            application_name="CoCleaner", application_icon="cocleaner", version=__version__,
+        compat.about(
+            self, application_name="CoCleaner", application_icon="cocleaner", version=__version__,
             license_type=Gtk.License.GPL_3_0_ONLY, website="https://github.com/codexpertio/cocleaner",
             comments="Clean caches and leftovers, uninstall apps with their data, and free memory.\n\n"
             "Not affiliated with Canonical, Microsoft or the makers of CCleaner.",
-        ).present(self)
+        )
 
 
 class Application(Adw.Application):
@@ -239,7 +236,7 @@ class Application(Adw.Application):
                 Gtk.IconTheme.get_for_display(Gdk.Display.get_default()).add_search_path(str(_icons()))
             Gtk.Window.set_default_icon_name("cocleaner")
             style = Gtk.CssProvider()
-            style.load_from_data(CSS, -1)
+            compat.load_css(style, CSS)
             Gtk.StyleContext.add_provider_for_display(
                 Gdk.Display.get_default(), style, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
             )

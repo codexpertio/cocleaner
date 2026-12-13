@@ -7,9 +7,11 @@ import os
 import re
 import shutil
 import stat
+import sys
 import uuid
 from pathlib import Path
 
+from ..core.compat import isjunction
 from ..core.safety import UnsafePath, excluded
 from ..core.sizes import extended
 from . import native
@@ -44,6 +46,10 @@ def check(path: Path, ctx: WinContext, allowed: list[Path]) -> None:
         raise UnsafePath(f"on your never-touch list: {path}")
 
 
+# The name changed in Python 3.12, which the Windows app has.
+ON_ERROR = "onexc" if sys.version_info >= (3, 12) else "onerror"
+
+
 def _writable_again(function, path, _error) -> None:
     """Windows refuses to delete read-only files until the flag is cleared."""
     os.chmod(path, stat.S_IWRITE)
@@ -68,10 +74,10 @@ def delete(path: Path) -> None:
 
 
 def _erase(aside: Path) -> None:
-    if os.path.isjunction(aside):
+    if isjunction(aside):
         os.rmdir(aside)  # the link only, never what it points to
     elif aside.is_dir() and not aside.is_symlink():
-        shutil.rmtree(aside, onexc=_writable_again)
+        shutil.rmtree(aside, **{ON_ERROR: _writable_again})
     else:
         try:
             os.unlink(aside)
@@ -89,9 +95,9 @@ def delete_as_admin(path: Path) -> None:
 
 def _delete_trusted(path: str) -> int:
     """Returns how many entries had to stay."""
-    if not os.path.isdir(path) or os.path.islink(path) or os.path.isjunction(path):
+    if not os.path.isdir(path) or os.path.islink(path) or isjunction(path):
         try:
-            (os.rmdir if os.path.isjunction(path) else os.unlink)(path)
+            (os.rmdir if isjunction(path) else os.unlink)(path)
         except OSError:
             return 1
         return 0

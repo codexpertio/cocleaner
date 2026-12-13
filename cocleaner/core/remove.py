@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import os
-import shutil
 import stat
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote
 
+from .compat import rmtree_at
 from .context import Context
 from .safety import check_removable
 
@@ -50,7 +50,7 @@ def remove_paths(
 def _delete(path: Path) -> None:
     with open_folder(path.parent) as folder:
         if stat.S_ISDIR(os.stat(path.name, dir_fd=folder, follow_symlinks=False).st_mode):
-            shutil.rmtree(path.name, dir_fd=folder)
+            rmtree_at(path.name, folder)
         else:
             os.unlink(path.name, dir_fd=folder)
 

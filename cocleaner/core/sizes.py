@@ -7,6 +7,8 @@ import stat
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .compat import isjunction
+
 
 @dataclass
 class Usage:
@@ -61,7 +63,7 @@ def measure(*paths: Path) -> Usage:
             usage.unreadable += 1
             continue
         usage.add(top, st)
-        if stat.S_ISDIR(st.st_mode) and not os.path.isjunction(top):
+        if stat.S_ISDIR(st.st_mode) and not isjunction(top):
             _walk(top, st.st_dev, usage)
     return usage
 
@@ -81,7 +83,7 @@ def _walk(folder: str, device: int, usage: Usage) -> None:
                     if st.st_dev != device:
                         continue
                     usage.add(entry.path, st)
-                    if stat.S_ISDIR(st.st_mode) and not entry.is_junction():
+                    if stat.S_ISDIR(st.st_mode) and not isjunction(entry.path):
                         pending.append(entry.path)
         except OSError:
             usage.unreadable += 1

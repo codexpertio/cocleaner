@@ -15,7 +15,7 @@ The main rule: never delete anything the user did not see and approve.
 | Topic | Choice | Reason |
 |---|---|---|
 | Name | `cocleaner` for the package and command, `cocleaner` for the Python module | |
-| Target | Ubuntu 24.04 and later | Current LTS with libadwaita 1.5 |
+| Target | Ubuntu 22.04 and later | 22.04 has libadwaita 1.1, `gui/compat.py` stands in for newer widgets |
 | Language | Python 3.12 | Ships with Ubuntu |
 | Interface | GTK4 + libadwaita GUI, plus a CLI | Native GNOME look |
 | Privileges | GUI runs as the user, a small helper runs through `pkexec` | The GUI never runs as root |

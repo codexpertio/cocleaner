@@ -35,7 +35,7 @@ nothing and can break Windows.
 Download the file for your system from the
 [Releases page](https://github.com/codexpertio/cocleaner/releases).
 
-### Ubuntu 24.04 or later
+### Ubuntu 22.04 or later
 
 In a terminal, go to the download folder and run:
 

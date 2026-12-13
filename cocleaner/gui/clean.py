@@ -7,6 +7,7 @@ from ..core.models import SIGN_OUT, Method, Risk, total_size
 from ..core.scanner import Result, scan
 from ..core.sizes import human
 from ..platform import NEEDS_ROOT, TO_TRASH, Context, all_rules, helper, show_in_folder
+from . import compat
 from .common import Working, confirm, count, dim, group, icon_button, in_background, name, page, result_page, row, tell, ui
 
 GROUPS = ("Your files", "Developer caches", "System", "Leftovers")
@@ -37,7 +38,7 @@ class CleanPage(Gtk.Stack):
         bar = Gtk.Box(spacing=12, margin_top=10, margin_bottom=10, margin_start=16, margin_end=16)
         bar.append(self.summary)
         bar.append(self.button)
-        view = Adw.ToolbarView(content=self.list_box, bottom_bar_style=Adw.ToolbarStyle.RAISED)
+        view = compat.ToolbarView(content=self.list_box, bottom_bar_style=compat.RAISED)
         view.add_bottom_bar(bar)
         self.add_named(view, "list")
 
@@ -112,14 +113,14 @@ class CleanPage(Gtk.Stack):
             logins = Gtk.Label(label="Sign-out", valign=Gtk.Align.CENTER, tooltip_text=SIGN_OUT)
             for style in ("caption", "risk", "review"):
                 logins.add_css_class(style)
-            line.add_suffix(logins)
+            compat.add_suffix(line, logins)
         risk = Gtk.Label(label=rule.risk.value.capitalize(), valign=Gtk.Align.CENTER)
         risk.add_css_class("caption")
         risk.add_css_class("risk")
         risk.add_css_class(rule.risk.value)
-        line.add_suffix(risk)
+        compat.add_suffix(line, risk)
         sized = any(i.size is not None for i in result.items)
-        line.add_suffix(dim(human(total_size(result.items)) if sized else count(len(result.items))))
+        compat.add_suffix(line, dim(human(total_size(result.items)) if sized else count(len(result.items))))
 
         picked = self.picked[rule.id]
         boxes: list[tuple[str, Gtk.CheckButton]] = []

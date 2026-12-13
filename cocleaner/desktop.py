@@ -10,6 +10,6 @@ def open_trash() -> None:
 
 
 def show_in_folder(window, path: Path) -> None:
-    from gi.repository import Gio, Gtk
+    from .gui import compat
 
-    Gtk.FileLauncher(file=Gio.File.new_for_path(str(path))).open_containing_folder(window, None, None)
+    compat.show_in_folder(window, path)

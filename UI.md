@@ -200,6 +200,7 @@ A list grouped by day: action, items, space freed, result. A row expands to the 
 ## 5. Look
 
 - libadwaita 1.5.0, as installed on 24.04. It covers every widget named here.
+  On 22.04 (libadwaita 1.1), `gui/compat.py` stands in for the missing ones.
 - Accent: libadwaita 1.5 has no system accent API, so check on a real build whether Ubuntu's orange is applied and set it in CSS if not.
 - Symbolic icons from the system theme.
 - Destructive buttons use the `destructive-action` style and name the action ("Delete 680 MB", not "OK").

@@ -119,5 +119,8 @@ def download(release: Release, folder: Path, progress: Callable[[str], None] = l
 
 def verify(path: Path, release: Release) -> None:
     with path.open("rb") as file:
-        if hashlib.file_digest(file, "sha256").hexdigest() != release.sha256:
+        digest = hashlib.sha256()
+        for block in iter(lambda: file.read(1 << 20), b""):
+            digest.update(block)
+        if digest.hexdigest() != release.sha256:
             raise ActionError("the downloaded file is damaged, try again later")

@@ -17,7 +17,7 @@ if sys.platform == "win32":
 from cocleaner import memory
 from cocleaner.apps import App, find_data, list_apps, make_plan, remove_package, uninstall
 from cocleaner.cli.main import main, printable
-from cocleaner.core import history, update
+from cocleaner.core import compat, history, update
 from cocleaner.core.cleaner import clean
 from cocleaner.core.context import ActionError, Context
 from cocleaner.core.safety import UnsafePath, check_removable
@@ -139,6 +139,34 @@ class Safety(FakeSystem):
         self.write(target / "f")
         self.write(self.root / "proc/self/mountinfo", f"1 2 0:1 / {target}/disk rw - ext4 d rw\n")
         self.refused(target, [self.home / ".cache"])
+
+
+class OldPythonDelete(unittest.TestCase):
+    """The delete used before Python 3.11, checked on every version."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.base = Path(temp.name)
+        (self.base / "keep").mkdir()
+        (self.base / "keep/file").write_text("x")
+        self.folder = os.open(self.base, os.O_RDONLY | os.O_DIRECTORY)
+        self.addCleanup(os.close, self.folder)
+
+    def test_deletes_tree_but_never_follows_links(self):
+        (self.base / "gone/deep/deeper").mkdir(parents=True)
+        (self.base / "gone/deep/file").write_text("x")
+        (self.base / "gone/deep/folder-link").symlink_to(self.base / "keep")
+        (self.base / "gone/file-link").symlink_to(self.base / "keep/file")
+        compat._rmtree_at("gone", self.folder)
+        self.assertFalse((self.base / "gone").exists())
+        self.assertTrue((self.base / "keep/file").exists())
+
+    def test_refuses_a_link_in_place_of_the_folder(self):
+        (self.base / "link").symlink_to(self.base / "keep")
+        with self.assertRaises(OSError):
+            compat._rmtree_at("link", self.folder)
+        self.assertTrue((self.base / "keep/file").exists())
 
 
 class UserCleaning(FakeSystem):

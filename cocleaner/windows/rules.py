@@ -13,6 +13,7 @@ import subprocess
 import time
 from pathlib import Path, PureWindowsPath
 
+from ..core.compat import isjunction
 from ..core.models import Item, Method, Risk, Rule
 from ..core.sizes import measure
 from ..core.context import ActionError
@@ -44,7 +45,7 @@ INSTALLER = re.compile(r".*\.msi|.*(setup|install).*\.exe", re.IGNORECASE)
 
 
 def _real(path: Path) -> bool:
-    return path.is_dir() and not path.is_symlink() and not os.path.isjunction(path)
+    return path.is_dir() and not path.is_symlink() and not isjunction(path)
 
 
 def _children(folder: Path) -> list[Path]:

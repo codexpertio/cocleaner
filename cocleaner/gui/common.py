@@ -4,6 +4,8 @@ import threading
 
 from gi.repository import Adw, GLib, Gtk
 
+from . import compat
+
 
 def in_background(work, done) -> None:
     """Run work() in a thread, then done(result, error) in the main loop."""
@@ -30,10 +32,7 @@ def ui(function, *args) -> None:
 def row(title: str, subtitle: str = "", kind=Adw.ActionRow):
     """A row for text we did not write, so markup in it is never parsed."""
     new = kind()
-    new.set_use_markup(False)
-    new.set_title(title)
-    if subtitle:
-        new.set_subtitle(subtitle)
+    compat.set_row_text(new, title, subtitle)
     return new
 
 
@@ -80,10 +79,10 @@ def page(*children: Gtk.Widget) -> Gtk.ScrolledWindow:
 
 
 def confirm(parent, heading: str, body: str, verb: str, action, extra: Gtk.Widget | None = None) -> None:
-    dialog = Adw.AlertDialog(heading=heading, body=body)
+    dialog = compat.AlertDialog(heading=heading, body=body)
     dialog.add_response("cancel", "Cancel")
     dialog.add_response("go", verb)
-    dialog.set_response_appearance("go", Adw.ResponseAppearance.DESTRUCTIVE)
+    dialog.set_response_appearance("go", compat.DESTRUCTIVE)
     dialog.set_default_response("cancel")
     dialog.set_close_response("cancel")
     if extra:
@@ -93,7 +92,7 @@ def confirm(parent, heading: str, body: str, verb: str, action, extra: Gtk.Widge
 
 
 def tell(parent, heading: str, body: str) -> None:
-    dialog = Adw.AlertDialog(heading=heading, body=body)
+    dialog = compat.AlertDialog(heading=heading, body=body)
     dialog.add_response("close", "Close")
     dialog.present(parent)
 
@@ -127,7 +126,7 @@ def result_page(title: str, lines: list[str], skipped, buttons) -> Gtk.Widget:
     """What was done, what was not and why."""
     head = Adw.StatusPage(
         icon_name="object-select-symbolic" if not skipped else "dialog-information-symbolic",
-        title=GLib.markup_escape_text(title),
+        title=compat.status_title(title),
         description=GLib.markup_escape_text("\n".join(lines)),
     )
     bar = Gtk.Box(spacing=12, halign=Gtk.Align.CENTER)

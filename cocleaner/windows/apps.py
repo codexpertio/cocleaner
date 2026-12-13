@@ -17,6 +17,7 @@ from xml.etree import ElementTree
 
 from ..core import history
 from ..core.cleaner import Report, clean
+from ..core.compat import isjunction
 from ..core.context import ActionError
 from ..core.models import Item, Method, Risk, Rule
 from ..core.safety import excluded
@@ -316,7 +317,7 @@ def find_data(ctx: WinContext, app: WinApp, apps: list[WinApp]) -> tuple[list[It
 
 def _folders(base: Path) -> list[Path]:
     try:
-        return [p for p in sorted(base.iterdir()) if p.is_dir() and not p.is_symlink() and not os.path.isjunction(p)]
+        return [p for p in sorted(base.iterdir()) if p.is_dir() and not p.is_symlink() and not isjunction(p)]
     except OSError:
         return []
 

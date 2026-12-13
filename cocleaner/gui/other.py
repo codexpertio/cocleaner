@@ -11,6 +11,7 @@ from ..core import history
 from ..core.models import Risk, total_size
 from ..core.sizes import human
 from ..platform import TO_TRASH, TRASH, WINDOWS, Context, memory, monitor, open_trash
+from . import compat
 from .common import dim, group, icon_button, name, page, row
 
 
@@ -116,7 +117,7 @@ class HistoryPage(Adw.Bin):
             if entry.get("failed"):
                 text += f" · {entry['failed']} left alone"
             line = row(str(entry.get("title") or entry.get("rule")), text, Adw.ExpanderRow)
-            line.add_suffix(dim(human(entry.get("bytes"))))
+            compat.add_suffix(line, dim(human(entry.get("bytes"))))
             for path in paths[:50]:
                 line.add_row(row(str(path)))
             if len(paths) > 50:
@@ -125,30 +126,24 @@ class HistoryPage(Adw.Bin):
         self.set_child(page(*sections))
 
     def _export(self) -> None:
-        dialog = Gtk.FileDialog(initial_name="cocleaner-log.txt")
-
-        def chosen(_, result):
-            try:
-                target = dialog.save_finish(result)
-            except Exception:  # noqa: BLE001 - the dialog was closed
-                return
+        def chosen(target):
             lines = []
             for entry in history.read(Context()):
                 lines.append(f"{entry.get('time')}  {entry.get('title') or entry.get('rule')}  {human(entry.get('bytes'))}")
                 lines += [f"    {p}" for p in entry.get("paths", [])]
             try:
-                Path(target.get_path()).write_text("\n".join(lines) + "\n", encoding="utf-8")
+                Path(target).write_text("\n".join(lines) + "\n", encoding="utf-8")
                 self.window.toast("Log saved")
             except (OSError, TypeError) as exc:  # no path: a network location
                 self.window.toast(f"Could not save: {exc}")
 
-        dialog.save(self.window, None, chosen)
+        compat.save_file(self.window, "cocleaner-log.txt", chosen)
 
 
-def preferences(window) -> Adw.PreferencesDialog:
+def preferences(window) -> compat.PreferencesDialog:
     ctx = Context()
     settings = ctx.settings
-    dialog = Adw.PreferencesDialog()
+    dialog = compat.PreferencesDialog()
     sheet = Adw.PreferencesPage()
     dialog.add(sheet)
 
@@ -157,7 +152,7 @@ def preferences(window) -> Adw.PreferencesDialog:
         settings.save(ctx.home)
 
     def spin(title, field, low, high, step, text=""):
-        line = Adw.SpinRow.new_with_range(low, high, step)
+        line = compat.SpinRow.new_with_range(low, high, step)
         line.set_title(title)
         line.set_subtitle(text)
         line.set_value(getattr(settings, field))
@@ -165,7 +160,7 @@ def preferences(window) -> Adw.PreferencesDialog:
         return line
 
     cleaning = group("Cleaning")
-    expert = Adw.SwitchRow(title="Show Expert items", subtitle="For people who know what each one does")
+    expert = compat.SwitchRow(title="Show Expert items", subtitle="For people who know what each one does")
     expert.set_active(settings.expert)
     expert.connect("notify::active", lambda l, _: keep("expert", l.get_active()))
     cleaning.add(expert)
@@ -175,7 +170,7 @@ def preferences(window) -> Adw.PreferencesDialog:
     sheet.add(cleaning)
 
     alert = group("Memory")
-    switch = Adw.SwitchRow(title="Low memory alert", subtitle="Also works while this window is closed")
+    switch = compat.SwitchRow(title="Low memory alert", subtitle="Also works while this window is closed")
     switch.set_active(settings.low_memory)
 
     def alert_changed(line, _):
@@ -191,7 +186,7 @@ def preferences(window) -> Adw.PreferencesDialog:
     sheet.add(alert)
 
     updates = group("Updates")
-    look = Adw.SwitchRow(title="Check for updates", subtitle="Asks GitHub once a day. Nothing is installed without you")
+    look = compat.SwitchRow(title="Check for updates", subtitle="Asks GitHub once a day. Nothing is installed without you")
     look.set_active(settings.check_updates)
     look.connect("notify::active", lambda l, _: keep("check_updates", l.get_active()))
     updates.add(look)
@@ -203,7 +198,7 @@ def preferences(window) -> Adw.PreferencesDialog:
     listing.set_placeholder(dim("None"))
 
     def fill() -> None:
-        listing.remove_all()
+        compat.remove_all(listing)
         for path in settings.exclude:
             line = row(path)
             line.add_suffix(icon_button("list-remove-symbolic", f"Remove {path}", lambda p=path: drop(p)))
@@ -214,18 +209,13 @@ def preferences(window) -> Adw.PreferencesDialog:
         fill()
 
     def add() -> None:
-        chooser = Gtk.FileDialog()
-
-        def chosen(_, result):
-            try:
-                path = chooser.select_folder_finish(result).get_path()
-            except Exception:  # noqa: BLE001 - the dialog was closed
-                return
+        def chosen(path):
             if path and path not in settings.exclude:
                 keep("exclude", [*settings.exclude, path])
                 fill()
 
-        chooser.select_folder(window, None, chosen)
+        # The stand-in for this dialog is a window, and the chooser belongs on it.
+        compat.pick_folder(dialog if isinstance(dialog, Gtk.Window) else window, chosen)
 
     never.set_header_suffix(icon_button("list-add-symbolic", "Add folder", add))
     never.add(listing)

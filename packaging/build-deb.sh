@@ -33,7 +33,7 @@ Version: $version
 Architecture: all
 Maintainer: CoCleaner <root@localhost>
 Installed-Size: $(du -sk --apparent-size "$root/usr" | cut -f1)
-Depends: python3 (>= 3.12), python3-gi, gir1.2-gtk-4.0, gir1.2-adw-1 (>= 1.5), pkexec, polkitd, ca-certificates
+Depends: python3 (>= 3.10), python3-gi, gir1.2-gtk-4.0, gir1.2-adw-1 (>= 1.1), pkexec, polkitd | policykit-1, ca-certificates
 Recommends: libnotify-bin
 Section: admin
 Priority: optional

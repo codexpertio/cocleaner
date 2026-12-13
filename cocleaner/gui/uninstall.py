@@ -10,6 +10,7 @@ from ..platform import TO_TRASH, WINDOWS, Context, apps, helper, memory
 from .common import (
     Working, confirm, count, dim, group, in_background, name, page, result_page, row, tell,
 )
+from . import compat
 
 
 def app_icon(app, size: int = 32) -> Gtk.Image:
@@ -74,9 +75,9 @@ class UninstallPage(Adw.Bin):
         left.append(Gtk.ScrolledWindow(child=self.listing, vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER))
 
         self.detail = Adw.Bin()
-        self.split = Adw.NavigationSplitView(
-            sidebar=Adw.NavigationPage(child=left, title="Apps"),
-            content=Adw.NavigationPage(child=self.detail, title="App"),
+        self.split = compat.NavigationSplitView(
+            sidebar=compat.NavigationPage(child=left, title="Apps"),
+            content=compat.NavigationPage(child=self.detail, title="App"),
             min_sidebar_width=260, max_sidebar_width=340, sidebar_width_fraction=0.4,
         )
         self.set_child(self.split)
@@ -108,7 +109,7 @@ class UninstallPage(Adw.Bin):
                 self.window.toast(f"Could not list apps: {error}")
                 return
             self.apps = found
-            self.listing.remove_all()
+            compat.remove_all(self.listing)
             for app in found:
                 line = row(app.name, app.about)
                 line.set_title_lines(1)
