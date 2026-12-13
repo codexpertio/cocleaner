@@ -178,7 +178,12 @@ Tested in an Ubuntu 24.04 container: install, APT removal, system cleaning, the 
 
 ## Windows version
 
-Shares `core` (sizes, scanning, history, settings) with Ubuntu. Rules, removal and the window live in `cocleaner/windows`. First version: the signed-in user's own files only, no admin rights. Apps are removed by their own uninstaller; data found by name in AppData then goes to the Recycle Bin if the user agrees. Later: Windows Update cache, Store apps, memory. Never: registry cleaning.
+The window, command line and `core` are shared. `platform.py` picks the Ubuntu or the Windows modules, which offer the same names. Windows code lives in `cocleaner/windows`.
+
+- Apps are removed by their own uninstaller, or by Windows for Store apps. Data found by name in AppData goes only after Windows no longer lists the app.
+- System items go through a helper started with the administrator prompt. It takes rule ids and item keys over a named pipe, scans again by itself, and deletes only what no normal user could swap for a link.
+- It installs to Program Files, so that no normal program can change the helper.
+- No registry cleaning. CoCleaner's only own registry value starts the memory alert at sign-in.
 
 ## 9. Testing
 

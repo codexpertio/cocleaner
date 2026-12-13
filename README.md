@@ -8,22 +8,24 @@ temp files and leftovers, and removes only what you approve.
 
 ![Overview page showing how much space can be freed and the largest items](docs/screenshots/overview.png)
 
+![The same app on Windows](docs/screenshots/windows.png)
+
 ## What it does
+
+The same app, with the same pages, on both systems:
 
 | | Ubuntu | Windows |
 |---|---|---|
-| Browser cache, temp files, crash reports | Yes | Yes |
-| Developer caches (pip, npm, Playwright and more) | Yes | Yes |
-| Trash or Recycle Bin, downloaded installers | Yes | Yes |
-| History of everything removed | Yes | Yes |
-| System files: logs, APT cache, old snaps, old kernels | Yes | Not yet |
-| Uninstall apps together with their data | Yes | Yes, except Store apps |
-| See and free memory | Yes | Not yet |
-| Command line | Yes | Not yet |
+| **Your files** | Browser and app caches, thumbnails, Trash | Browser and app caches, thumbnails, temp files, crash reports, Recycle Bin |
+| **Developer caches** | pip, npm, Yarn, Composer, Playwright, Docker and more | The same, and NuGet |
+| **System** | APT and snap caches, old snaps, logs, temp files, crash reports | Windows Update downloads, old logs, temp files, crash reports, replaced updates |
+| **Leftovers** | Data of removed apps, old kernel folders, broken launchers, installers | Data of removed apps, broken shortcuts, installers |
+| **Uninstall** | APT, Snap, Flatpak, AppImage, with their data | Desktop and Store apps, with their data |
+| **Memory** | See what uses it, close apps, clear swap, drop cache, low memory alert | The same, except clear swap, which Windows does not have |
+| **History and command line** | Yes | Yes |
 
-The Windows version is new. It only touches your own files and never needs
-administrator rights itself; an app's own uninstaller may ask for them. It does not clean the registry, on purpose: that frees
-almost nothing and can break Windows.
+On Windows, CoCleaner does not clean the registry, on purpose: that frees almost
+nothing and can break Windows.
 
 ## Install
 
@@ -43,26 +45,13 @@ the same way.
 
 ### Windows 10 or 11 (64-bit)
 
-Open `CoCleaner-1.0.0.exe`. There is nothing to install.
+Download and open `CoCleaner-Setup-1.0.0.exe`, then open **CoCleaner** from the
+Start menu. To update, run the newer setup the same way.
 
 The file is not signed, so Windows may show "Windows protected your PC". If you
 downloaded it from the Releases page above, choose **More info → Run anyway**.
 
-## Use on Windows
-
-1. Open CoCleaner. It scans first and changes nothing.
-2. Open a row to see what is in it, and tick what you want to remove.
-3. Click **Clean…** and confirm.
-
-Close your browser first to clean its cache. Files that a program is using are
-left alone. Installers go to the Recycle Bin; everything else is deleted
-permanently.
-
-To uninstall an app, open the **Uninstall** tab, pick the app and click
-**Uninstall…**. The app's own uninstaller opens; follow its steps. Then CoCleaner
-shows the data the app left behind. What you leave ticked goes to the Recycle Bin.
-
-## Use on Ubuntu
+## Use
 
 ### Clean up
 
@@ -88,21 +77,19 @@ Your password is asked only when system files are selected.
 1. Open **Uninstall** and pick an app.
 2. Check the packages and app data listed. Untick any data you want to keep.
 3. Click **Uninstall…** and choose whether app data goes to Trash or is deleted.
+4. On Windows, the app's own uninstaller opens. Follow its steps. CoCleaner
+   removes the data only after the app is gone.
 
-Apps that Ubuntu itself depends on cannot be removed.
+Apps that the system itself depends on cannot be removed.
 
 ### Free memory
 
 Open **Memory** and click **Close** next to an app. Save your work first.
 
-A low "free" figure is normal: Ubuntu uses spare memory to keep recent files
+A low "free" figure is normal: the system uses spare memory to keep recent files
 ready. Look at "available" instead.
 
 ## Before you delete: sign-outs and lost data
-
-On Windows, cleaning does not remove logins. Removing an app's data after
-uninstalling it does: you are signed out of that app and lose its settings. The
-rest of this section is about Ubuntu.
 
 | Action | What happens to your logins |
 |---|---|
@@ -116,11 +103,13 @@ rest of this section is about Ubuntu.
   them first.
 - **Removing a Snap app always deletes its data permanently**, even if you want
   to keep it. This includes Firefox, which is a Snap on Ubuntu by default.
+- "Trash" means the Recycle Bin on Windows.
 - Caches and system files are deleted permanently. App data goes to Trash unless
   you choose otherwise, so you can restore it until you empty the Trash.
+- **Removing a Microsoft Store app always deletes its data permanently.**
 - To protect a folder, add it under **Preferences → Folders never to touch**.
 
-## Command line (Ubuntu)
+## Command line
 
 Commands that remove things only show what they would do until you add `--apply`.
 
@@ -135,6 +124,9 @@ Commands that remove things only show what they would do until you add `--apply`
 | `cocleaner memory` | Show what uses memory |
 | `cocleaner history` | Show what was removed |
 | `sudo cocleaner --user NAME scan` | Scan another user's home |
+
+On Windows, use `"C:\Program Files\CoCleaner\cocleaner-cli.exe"` instead of
+`cocleaner`, without `sudo`. Windows asks for approval when it is needed.
 
 See `cocleaner --help` for the rest.
 
@@ -151,7 +143,8 @@ for private folder names before posting.
 
 ## Remove CoCleaner
 
-**Windows:** delete the `.exe` and the folder `%LOCALAPPDATA%\CoCleaner`.
+**Windows:** uninstall CoCleaner in Windows Settings, then delete the folder
+`%LOCALAPPDATA%\CoCleaner`, which holds your preferences and history.
 
 **Ubuntu:**
 
@@ -172,11 +165,12 @@ packaging/build-deb.sh
 sudo apt install ./dist/cocleaner_1.0.0_all.deb
 ```
 
-On Windows, with Python 3.12:
+On Windows, install [Inno Setup 6](https://jrsoftware.org/isinfo.php) and
+[MSYS2](https://www.msys2.org). Then, in the MSYS2 UCRT64 terminal:
 
-```powershell
-pip install pyinstaller
-packaging\windows\build.ps1
+```bash
+pacman -S --needed git mingw-w64-ucrt-x86_64-{gtk4,libadwaita,python-gobject,pyinstaller}
+packaging/windows/build.sh
 ```
 
 ## Contribute
@@ -197,11 +191,13 @@ Try changes that remove system files in a virtual machine or container.
 | `cocleaner/apps` | Finding and uninstalling apps |
 | `cocleaner/memory` | Memory use, closing apps |
 | `cocleaner/helper` | The only part that runs as root |
-| `cocleaner/gui`, `cli` | Ubuntu window and command line |
-| `cocleaner/windows` | The Windows version |
+| `cocleaner/gui`, `cli` | Window and command line, for both systems |
+| `cocleaner/platform.py` | Picks the Ubuntu or the Windows code |
+| `cocleaner/windows` | Windows rules, apps, memory and helper |
 
-On Ubuntu, the window runs as you, never as root. System changes go through a small helper
-started with `pkexec`. It scans again by itself and refuses anything it did not
+The window runs as you, never as root or administrator. System changes go through
+a small helper that needs your approval (`pkexec` on Ubuntu, the administrator
+prompt on Windows). It scans again by itself and refuses anything it did not
 find. Design notes: [PLAN.md](PLAN.md) and [UI.md](UI.md).
 
 ## License
