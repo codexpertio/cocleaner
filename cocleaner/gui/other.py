@@ -2,18 +2,15 @@
 
 from __future__ import annotations
 
-import json
 import shutil
 from pathlib import Path
 
-from gi.repository import Adw, Gio, Gtk
+from gi.repository import Adw, Gtk
 
-from .. import memory
 from ..core import history
-from ..core.context import Context
 from ..core.models import Risk, total_size
 from ..core.sizes import human
-from ..memory.monitor import set_enabled
+from ..platform import TO_TRASH, TRASH, WINDOWS, Context, memory, monitor, open_trash
 from .common import dim, group, icon_button, name, page, row
 
 
@@ -103,7 +100,7 @@ class HistoryPage(Adw.Bin):
             self.set_child(Adw.StatusPage(icon_name="document-open-recent-symbolic", title="Nothing cleaned yet"))
             return
         bar = Gtk.Box(spacing=12, halign=Gtk.Align.END)
-        for text, action in (("Open Trash", self._trash), ("Export log…", self._export)):
+        for text, action in ((f"Open {TRASH}", open_trash), ("Export log…", self._export)):
             button = Gtk.Button(label=text)
             button.connect("clicked", lambda _, act=action: act())
             bar.append(button)
@@ -114,7 +111,7 @@ class HistoryPage(Adw.Bin):
                 day, section = date, group(date)
                 sections.append(section)
             paths = entry.get("paths", [])
-            verb = "moved to Trash" if entry.get("method") == "trash" else "removed"
+            verb = f"moved {TO_TRASH}" if entry.get("method") == "trash" else "removed"
             text = f"{clock} · {len(paths)} {verb}"
             if entry.get("failed"):
                 text += f" · {entry['failed']} left alone"
@@ -126,9 +123,6 @@ class HistoryPage(Adw.Bin):
                 line.add_row(row(f"and {len(paths) - 50} more"))
             section.add(line)
         self.set_child(page(*sections))
-
-    def _trash(self) -> None:
-        Gio.AppInfo.launch_default_for_uri("trash:///", None)
 
     def _export(self) -> None:
         dialog = Gtk.FileDialog(initial_name="cocleaner-log.txt")
@@ -145,7 +139,7 @@ class HistoryPage(Adw.Bin):
             try:
                 Path(target.get_path()).write_text("\n".join(lines) + "\n", encoding="utf-8")
                 self.window.toast("Log saved")
-            except OSError as exc:
+            except (OSError, TypeError) as exc:  # no path: a network location
                 self.window.toast(f"Could not save: {exc}")
 
         dialog.save(self.window, None, chosen)
@@ -176,7 +170,8 @@ def preferences(window) -> Adw.PreferencesDialog:
     expert.connect("notify::active", lambda l, _: keep("expert", l.get_active()))
     cleaning.add(expert)
     cleaning.add(spin("Temp files older than", "temp_days", 1, 365, 1, "Days"))
-    cleaning.add(spin("Keep journal logs up to", "journal_mb", 50, 10000, 50, "MB"))
+    if not WINDOWS:  # Windows limits the size of its logs itself
+        cleaning.add(spin("Keep journal logs up to", "journal_mb", 50, 10000, 50, "MB"))
     sheet.add(cleaning)
 
     alert = group("Memory")
@@ -186,7 +181,7 @@ def preferences(window) -> Adw.PreferencesDialog:
     def alert_changed(line, _):
         keep("low_memory", line.get_active())
         try:
-            set_enabled(ctx, line.get_active())
+            monitor.set_enabled(ctx, line.get_active())
         except OSError as exc:
             window.toast(f"Could not start the alert: {exc}")
 

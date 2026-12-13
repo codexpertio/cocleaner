@@ -9,27 +9,36 @@ from pathlib import Path
 from typing import Callable
 
 from ..core.settings import Settings
+from .native import system_program, windows_folder
+
+
+def target_uid() -> int:
+    """Windows has no user numbers. Processes of other users are simply not ours."""
+    return 0
 
 
 def _tasks() -> str:
     """Running programs, as CSV."""
     done = subprocess.run(
-        [os.path.join(os.environ["SystemRoot"], "System32", "tasklist.exe"), "/FO", "CSV", "/NH"],
-        stdin=subprocess.DEVNULL,  # a windowed exe has no input to pass on
-        capture_output=True, text=True, errors="replace", check=True, timeout=60,
+        [system_program("tasklist.exe"), "/FO", "CSV", "/NH"],
+        stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", check=True, timeout=60,
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     )
     return done.stdout
 
 
 class WinContext:
-    """Same role as core.context.Context. Tests pass a fake home."""
+    """Same role as core.context.Context. Tests pass a fake home and Windows folder."""
 
     def __init__(
-        self, home: Path | None = None, tasks: Callable[[], str] = _tasks, settings: Settings | None = None
+        self, home: Path | None = None, tasks: Callable[[], str] = _tasks, settings: Settings | None = None,
+        windows: Path | None = None,
     ) -> None:
         self.home = Path(os.path.realpath(home or Path.home()))
         self.local = self.home / "AppData/Local"
+        self.roaming = self.home / "AppData/Roaming"
+        self.windows = windows or windows_folder()
+        self.program_data = self.windows.parent / "ProgramData"
         self.settings = settings or Settings.load(self.home)
         self.cancelled: Callable[[], bool] = lambda: False
         self._tasks = tasks

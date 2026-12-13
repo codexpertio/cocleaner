@@ -2,10 +2,8 @@ from __future__ import annotations
 
 from gi.repository import Adw, GLib, Gtk
 
-from .. import helper, memory
-from ..apps import list_apps
-from ..core.context import Context, target_uid
 from ..core.sizes import human
+from ..platform import NEEDS_ROOT, Context, apps, helper, memory, target_uid
 from .common import confirm, dim, group, in_background, name, page, row
 
 SHOWN = 15
@@ -20,7 +18,7 @@ class MemoryPage(Adw.Bin):
         self.groups: dict[str, memory.Group] = {}
         self.hover = self.loading = False
 
-        use = group("In use", "Ubuntu keeps recent files in spare memory, so look at what is available")
+        use = group("In use", memory.ABOUT)
         self.ram, self.ram_bar = self._meter("Memory")
         self.swap, self.swap_bar = self._meter("Swap")
         use.add(self.ram)
@@ -36,15 +34,12 @@ class MemoryPage(Adw.Bin):
         self.listing.add_controller(motion)
         heading.add(self.listing)
 
-        self.advanced = group("Advanced", "Rarely useful. Both need your password")
-        for title, text, op in (
-            ("Clear swap", "Moves swapped data back into memory", "clear-swap"),
-            ("Drop file cache", "Frees cached files. Does not speed up the system", "drop-cache"),
-        ):
+        self.advanced = group("Advanced", f"Rarely useful, {NEEDS_ROOT}")
+        for title, text, op, question in memory.TOOLS:
             line = row(title, text)
             button = Gtk.Button(label="Run…", valign=Gtk.Align.CENTER)
             name(button, title)
-            button.connect("clicked", lambda _, t=title, o=op: self._advanced(t, o))
+            button.connect("clicked", lambda _, t=title, o=op, q=question: self._advanced(t, o, q))
             line.add_suffix(button)
             self.advanced.add(line)
         self.set_child(page(use, heading, self.advanced))
@@ -71,7 +66,7 @@ class MemoryPage(Adw.Bin):
         def work():
             ctx = Context()
             if self.apps is None:
-                self.apps = list_apps(ctx)
+                self.apps = apps.list_apps(ctx)
             return memory.totals(ctx), memory.group(memory.processes(ctx), target_uid(), self.apps)[:SHOWN], ctx.settings.expert
 
         def done(found, error):
@@ -103,10 +98,8 @@ class MemoryPage(Adw.Bin):
         if not self.hover and self.listing.get_focus_child() is None:
             self.listing.invalidate_sort()
 
-    def _app_row(self, entry: memory.Group) -> Adw.ActionRow:
-        other_user = entry.known and any(p.uid != target_uid() for p in entry.processes)
-        why = "Runs as another user" if other_user else "System"
-        line = row(entry.name, "" if entry.closable else why)
+    def _app_row(self, entry) -> Adw.ActionRow:
+        line = row(entry.name, entry.locked)
         line.memory = entry.memory
         line.size = dim("")
         line.add_suffix(line.size)
@@ -149,15 +142,11 @@ class MemoryPage(Adw.Bin):
 
         in_background(lambda: memory.close(Context(), entry.processes, force), done)
 
-    def _advanced(self, title: str, op: str) -> None:
-        problem = memory.swap_problem(Context()) if op == "clear-swap" else ""
+    def _advanced(self, title: str, op: str, question: str) -> None:
+        problem = memory.problem(Context(), op)
         if problem:
             self.window.toast(f"Not possible now: {problem}")
             return
-        text = {
-            "clear-swap": "The system may be slow until this is done.",
-            "drop-cache": "Apps may be slower for a while, because files are read from disk again.",
-        }[op]
         before = memory.totals(Context())["available"]
 
         def done(outcome, error):
@@ -170,4 +159,4 @@ class MemoryPage(Adw.Bin):
         def work():
             return helper.client(Context())([{"type": "memory", "op": op}])
 
-        confirm(self.window, f"{title}?", text, title, lambda: in_background(work, done))
+        confirm(self.window, f"{title}?", question, title, lambda: in_background(work, done))

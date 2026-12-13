@@ -1,6 +1,6 @@
-"""Entry point of the packaged exe."""
+"""Entry point of CoCleaner.exe (the window) and cocleaner-cli.exe."""
 import sys
 
-from cocleaner.windows.app import main
+from cocleaner.cli.main import main
 
 sys.exit(main())

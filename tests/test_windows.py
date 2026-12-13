@@ -1,5 +1,6 @@
 """Windows rules on a fake home. Also runs on Linux, apart from the marked tests."""
 
+import json
 import os
 import subprocess
 import sys
@@ -15,9 +16,12 @@ from cocleaner.core.safety import UnsafePath
 from cocleaner.core.scanner import scan
 from cocleaner.core.settings import Settings
 from cocleaner.core.sizes import extended, measure
-from cocleaner.windows import apps, remove
+from cocleaner.windows import apps, helper, memory, native, remove
 from cocleaner.windows.context import WinContext
-from cocleaner.windows.rules import BrowserCache, CrashDumps, DeveloperCaches, Installers, TempFiles, Unfinished
+from cocleaner.windows.rules import (
+    AppCaches, BrokenShortcuts, BrowserCache, CrashDumps, DeveloperCaches, Installers, OrphanedData,
+    SystemCrashes, TempFiles, Unfinished, WindowsLogs, WindowsUpdate, all_rules, shortcut_target,
+)
 
 ON_WINDOWS = os.name == "nt"
 
@@ -31,7 +35,7 @@ class FakeHome(unittest.TestCase):
         self.ctx = self.context()
 
     def context(self):
-        return WinContext(self.home, lambda: self.running, Settings())
+        return WinContext(self.home, lambda: self.running, Settings(), self.home / "Windows")
 
     def write(self, path, size=5000, old=False):
         full = self.home / path
@@ -127,7 +131,7 @@ class Apps(FakeHome):
         return apps.parse((0, 0, key), {"UninstallString": r"C:\x\u.exe", **values})
 
     def found(self, app, *others):
-        items = apps.find_data(self.ctx, app, [app, *others])
+        items, _ = apps.find_data(self.ctx, app, [app, *others])
         return {i.label.replace("\\", "/"): i.blocked for i in items}
 
     def test_hidden_entries(self):
@@ -185,24 +189,94 @@ class Apps(FakeHome):
         inside = self.app("c", DisplayName="Else", InstallLocation=str(self.home / "AppData/Local/Programs/Cool/Cool2"))
         self.assertIn("Else", self.found(old, inside)["AppData/Local/Programs/Cool"])
 
-    def test_data_stays_while_the_app_is_installed(self):
-        kept = self.write("AppData/Roaming/Cool/f")
-        app = self.app("a", DisplayName="Cool")
-        items = apps.find_data(self.ctx, app, [app])
-        with mock.patch.object(apps, "is_installed", lambda _: True), self.assertRaises(apps.UninstallError):
-            apps.remove_data(self.ctx, app, items)
-        self.assertTrue(kept.exists())
-
-    def test_only_picked_data_is_recycled(self):
+    def test_only_picked_data_goes_after_the_app(self):
+        kept = self.write("AppData/Local/Cool/f")
         self.write("AppData/Roaming/Cool/f")
-        self.write("AppData/Local/Cool/f")
-        app = self.app("a", DisplayName="Cool")
-        items = apps.find_data(self.ctx, app, [app])
-        with mock.patch.object(apps, "is_installed", lambda _: False), mock.patch.object(apps, "installed", list), \
-             mock.patch.object(remove, "recycle") as recycle:
-            self.assertEqual(apps.remove_data(self.ctx, app, items[:1]), [])
-        recycle.assert_called_once_with(items[0].paths[0])
+        app = apps.leftovers_of(self.app("a", DisplayName="Cool"))
+        data = [i for i in apps.find_data(self.ctx, app, [app])[0] if "Roaming" in i.key]
+        with mock.patch.object(apps, "installed", list), mock.patch.object(remove, "recycle") as recycle:
+            report = apps.uninstall(self.ctx, app, apps.Plan(), data, False)
+        recycle.assert_called_once_with(data[0].paths[0])
+        self.assertEqual(len(report.done), 1)
+        self.assertTrue(kept.exists())
         self.assertEqual(history.read(self.ctx)[0]["title"], "Data of Cool")
+
+    def test_store_names_are_checked(self):
+        app = apps.WinApp(("store", "x", "x'; Remove-Item C:"), "X", source="store")
+        with mock.patch.object(native, "powershell") as shell, self.assertRaises(apps.UninstallError):
+            apps.uninstall(self.ctx, app, apps.Plan(), [], False)
+        shell.assert_not_called()
+        self.assertTrue(apps.PACKAGE.fullmatch("SpotifyAB.SpotifyMusic_1.2.3.0_x64__zpdnekdrzrea0"))
+
+
+class Admin(FakeHome):
+    def test_system_rules_find_their_files(self):
+        old = [self.write("Windows/Logs/CBS/CbsPersist_2026.cab"), self.write("Windows/Minidump/a.dmp")]
+        self.write("Windows/Logs/CBS/CBS.log")
+        found = [i.paths[0] for rule in (WindowsLogs(), SystemCrashes()) for i in rule.scan(self.ctx)]
+        self.assertEqual(found, old)
+        self.write("Windows/SoftwareDistribution/Download/new")
+        self.assertEqual(WindowsUpdate().scan(self.ctx), [])
+
+    def test_system_rules_never_run_in_the_window(self):
+        file = self.write("Windows/Minidump/a.dmp")
+        report = self.clean(SystemCrashes())
+        self.assertTrue(file.exists())
+        self.assertEqual(report.skipped[0][2], "needs root")
+
+    def serve(self, request, replies=()):
+        """Run the helper on a fake pipe."""
+        sent = []
+
+        class Pipe:
+            waiting = [request if isinstance(request, bytes) else json.dumps(request).encode(), *replies]
+
+            def recv_bytes(self, _=None):
+                return self.waiting.pop(0)
+
+            def poll(self, _=0):
+                return bool(self.waiting)
+
+            def send_bytes(self, data):
+                sent.append(json.loads(data))
+
+        with mock.patch.object(helper, "WinContext", lambda settings: self.ctx):
+            return helper.serve(Pipe()), sent
+
+    def test_helper_acts_only_on_its_own_findings(self):
+        dump, other = self.write("Windows/Minidump/a.dmp"), self.write("Windows/System32/important")
+        with mock.patch.object(native, "trusted_owner", lambda _: True, create=True):
+            code, sent = self.serve({"actions": [{"type": "clean", "rule": "crash-reports", "keys": [str(dump), str(other)]}]})
+        self.assertEqual((code, dump.exists(), other.exists()), (0, False, True))
+        self.assertEqual([e["error"] for e in sent if "key" in e], ["", "no longer there, or in use"])
+
+    def test_helper_refuses_anything_else(self):
+        for action in (
+            {"type": "clean", "rule": "temp-files", "keys": ["x"]}, {"type": "clean", "rule": "crash-reports", "keys": "x"},
+            {"type": "run", "command": "x"}, "x",
+        ):
+            self.assertEqual(self.serve({"actions": [action]})[0], 2, action)
+        self.assertEqual(self.serve(b"nonsense")[0], 2)
+
+    def test_helper_stops_when_cancelled(self):
+        files = [self.write(f"Windows/Minidump/{n}.dmp") for n in "ab"]
+        action = {"type": "clean", "rule": "crash-reports", "keys": [str(f) for f in files]}
+        _, sent = self.serve({"actions": [action]}, [b"cancel"])
+        self.assertTrue(all(f.exists() for f in files))
+        self.assertEqual({e["error"] for e in sent if "key" in e}, {"cancelled"})
+
+    def test_app_caches(self):
+        self.write("AppData/Roaming/Chatty/Code Cache/a")
+        self.write("AppData/Roaming/Plain/Cache/a")
+        state = self.write("AppData/Roaming/Chatty/Local State")
+        self.assertEqual([i.label for i in AppCaches().scan(self.ctx)], ["Chatty"])
+        self.clean(AppCaches())
+        self.assertTrue(state.exists())
+        self.assertFalse((state.parent / "Code Cache").exists())
+
+    def test_rule_ids_are_unique(self):
+        ids = [r.id for r in all_rules()]
+        self.assertEqual(len(ids), len(set(ids)))
 
 
 @unittest.skipUnless(ON_WINDOWS, "needs real Windows behaviour")
@@ -256,14 +330,11 @@ class RealWindows(FakeHome):
         remove.recycle(file)
         self.assertFalse(file.exists())
 
-    def test_window_uninstalls_an_app_and_its_data(self):
-        """A made-up app, its real registry entry and a real uninstaller, through the window."""
+    def fake_app(self):
+        """A made-up app with a real registry entry and a real uninstaller."""
         import winreg
 
-        from cocleaner.windows import app as window, uninstall
-
         key = apps.UNINSTALL + r"\CoCleanerTestApp"
-        data = self.write("AppData/Roaming/CoCleanerTestApp/settings")
         script = self.write("uninstaller/remove me.py")
         script.write_text(f"import time, winreg\ntime.sleep(1)\nwinreg.DeleteKey(winreg.HKEY_CURRENT_USER, {key!r})\n")
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, key) as entry:
@@ -277,39 +348,96 @@ class RealWindows(FakeHome):
                 pass
 
         self.addCleanup(forget)
-        shown = []
-        boxes = mock.patch.multiple(
-            uninstall.messagebox, askokcancel=lambda *a, **k: True,
-            **{n: lambda title, text, **k: shown.append((title, text)) for n in ("showinfo", "showerror", "showwarning")},
-        )
-        with boxes:
-            main = window.App(self.context)
-            self.addCleanup(main.destroy)
+        return next(a for a in apps.installed() if a.name == "CoCleanerTestApp 1.0")
 
-            def wait(ready):
-                end = time.time() + 40
-                while not ready():
-                    self.assertLess(time.time(), end, f"too slow: {shown}")
-                    main.update()
-                    time.sleep(0.02)
+    def test_uninstall_removes_app_then_data(self):
+        picked = self.write("AppData/Roaming/CoCleanerTestApp/settings")
+        kept = self.write("AppData/Local/CoCleanerTestApp/other")
+        app = self.fake_app()
+        data = [i for i in apps.find_data(self.ctx, app, apps.installed())[0] if "Roaming" in i.key]
+        report = apps.uninstall(self.ctx, app, apps.make_plan(self.ctx, app), data, False)
+        self.assertEqual(report.skipped, [])
+        self.assertFalse(apps.is_installed(app))
+        self.assertEqual((picked.exists(), kept.exists()), (False, True))
+        self.assertIn(("CoCleanerTestApp 1.0", ""), apps.removed(self.ctx))
+        left = OrphanedData().scan(self.ctx)
+        self.assertEqual([i.paths[0] for i in left], [kept.parent])
 
-            page = main.uninstall
-            main.tabs.select(1)
-            wait(lambda: page.loaded and not main.busy)
-            page.query.set("CoCleanerTestApp")
-            line = page.tree.get_children()
-            self.assertEqual(len(line), 1)
-            page.tree.selection_set(line)
-            wait(lambda: page.go.instate(["!disabled"]))
-            page.go.invoke()
-            dialogs = lambda: [w for w in main.winfo_children() if isinstance(w, uninstall.DataDialog)]
-            wait(lambda: dialogs() and not main.busy)
-            self.assertTrue(data.exists())
-            dialogs()[0].go.invoke()
-            wait(lambda: shown)
-            wait(lambda: not main.busy)
-        self.assertEqual(shown, [("Done", "Data of CoCleanerTestApp 1.0 is in the Recycle Bin.")])
-        self.assertFalse(data.exists())
+    def test_stop_waiting_keeps_the_data(self):
+        picked = self.write("AppData/Roaming/CoCleanerTestApp/settings")
+        app = self.fake_app()
+        data, _ = apps.find_data(self.ctx, app, [app])
+        self.ctx.cancelled = lambda: True
+        with self.assertRaises(helper.Cancelled):
+            apps.uninstall(self.ctx, app, apps.make_plan(self.ctx, app), data, False)
+        self.assertTrue(picked.exists())
+        time.sleep(3)  # let the fake uninstaller finish before its script goes
+
+    def test_memory(self):
+        now = memory.totals(self.ctx)
+        self.assertGreater(now["total"], now["available"])
+        self.assertGreaterEqual(now["swap_total"], now["swap_free"])
+        me = next(p for p in memory.processes(self.ctx) if p.pid == os.getpid())
+        self.assertEqual(os.path.normcase(me.exe), os.path.normcase(os.path.realpath(sys.executable)))
+        self.assertGreater(me.memory, 1_000_000)
+
+    def test_closing_a_program(self):
+        code = "import ctypes; ctypes.windll.user32.MessageBoxW(None, 'x', 'cocleaner test', 0)"
+        for force in (False, True):
+            child = subprocess.Popen([sys.executable, "-c", code])
+            self.addCleanup(child.kill)
+            mine = []
+            end = time.time() + 20
+            while not any(p.window for p in mine) and time.time() < end:
+                mine = [p for p in memory.processes(self.ctx) if p.pid == child.pid]
+            self.assertTrue(memory.group(mine, 0)[0].closable)
+            self.assertEqual(memory.close(self.ctx, mine, force), [])
+            child.wait(5)
+
+    def test_icons_and_names(self):
+        notepad = str(native.windows_folder() / "System32/notepad.exe")
+        self.assertEqual(len(native.icon_pixels(notepad + ",0", 64)), 64 * 64 * 4)
+        self.assertIsNone(native.icon_pixels(r"C:\missing.exe", 64))
+        self.assertIn("otepad", native.description(notepad))
+
+    def test_powershell_values_are_not_code(self):
+        nasty = "a'; Write-Output b; $(1+1) \u00e9"
+        self.assertEqual(native.powershell("$env:CC_X", x=nasty).strip(), nasty)
+        with self.assertRaises(Exception):
+            native.powershell("throw 'no'")
+
+    def test_store_apps_can_be_listed(self):
+        for app in apps.store_apps():
+            self.assertTrue(apps.PACKAGE.fullmatch(app.ident), app.ident)
+
+    def test_shortcuts(self):
+        menu = self.home / "AppData/Roaming/Microsoft/Windows/Start Menu/Programs"
+        menu.mkdir(parents=True)
+        there = self.write("program \u00e9.exe")
+        for name, target in (("good", there), ("bad", self.home / "gone \u00e9.exe")):
+            native.powershell(
+                "$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:CC_LINK); $s.TargetPath = $env:CC_TARGET; $s.Save()",
+                link=str(menu / f"{name}.lnk"), target=str(target),
+            )
+        self.assertEqual(shortcut_target((menu / "good.lnk").read_bytes()).lower(), str(there).lower())
+        ctx = self.ctx
+        self.assertEqual([i.label for i in BrokenShortcuts().scan(ctx)], ["bad"])
+        self.clean(BrokenShortcuts())
+        self.assertEqual([p.name for p in menu.iterdir()], ["good.lnk"])
+
+    @unittest.skipUnless(os.environ.get("CI"), "deletes as administrator")
+    def test_admin_delete_stays_out_of_user_folders(self):
+        keep = self.write("Documents/keep")
+        mine = self.write("root/mine/a")
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(mine.parent / "link"), str(keep.parent)], check=True, capture_output=True)
+        with mock.patch.object(native, "trusted_owner", lambda path: not path.endswith("mine")), self.assertRaises(OSError):
+            remove.delete_as_admin(mine.parent.parent)
+        self.assertTrue(mine.exists())
+        with mock.patch.object(native, "trusted_owner", lambda path: True):
+            remove.delete_as_admin(mine.parent.parent)
+        self.assertFalse(mine.parent.parent.exists())
+        self.assertTrue(keep.exists())
+        self.assertTrue(native.trusted_owner(str(native.windows_folder() / "Temp")))
 
     def test_process_list(self):
         self.assertTrue(any("python" in n for n in WinContext(self.home).process_names))

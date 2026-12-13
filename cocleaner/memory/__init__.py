@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..apps.names import GENERIC
-from ..core.context import ActionError, Context
+from ..core.context import ActionError, Context, target_uid
 
 # Closing these ends the session or breaks it.
 KEEP = re.compile(
@@ -18,6 +18,20 @@ KEEP = re.compile(
     r"wireplumber|pulseaudio|xdg-|gvfs|ibus|gsd-|at-spi|ssh-agent|gpg-agent|polkit|snapd|goa-|"
     r"evolution-|tracker|localsearch|nautilus-desktop|bash|zsh|fish|sh$|sudo|su$|login|cocleaner).*"
 )
+
+
+# title, text, operation, question
+TOOLS = (
+    (
+        "Clear swap", "Moves swapped data back into memory", "clear-swap",
+        "The system may be slow until this is done.",
+    ),
+    (
+        "Drop file cache", "Frees cached files. Does not speed up the system", "drop-cache",
+        "Apps may be slower for a while, because files are read from disk again.",
+    ),
+)
+ABOUT = "Ubuntu keeps recent files in spare memory, so look at what is available"
 
 
 @dataclass(frozen=True)
@@ -42,6 +56,14 @@ class Group:
     @property
     def memory(self) -> int:
         return sum(p.memory for p in self.processes)
+
+    @property
+    def locked(self) -> str:
+        """Why it cannot be closed here."""
+        if self.closable:
+            return ""
+        other_user = self.known and any(p.uid != target_uid() for p in self.processes)
+        return "Runs as another user" if other_user else "System"
 
 
 def _stat(proc: Path) -> tuple[int, str]:
@@ -153,6 +175,11 @@ def totals(ctx: Context) -> dict[str, int]:
         "swap_total": values.get("SwapTotal", 0),
         "swap_free": values.get("SwapFree", 0),
     }
+
+
+def problem(ctx: Context, op: str) -> str:
+    """Why a tool cannot be used now, or an empty string."""
+    return swap_problem(ctx) if op == "clear-swap" else ""
 
 
 def swap_problem(ctx: Context) -> str:

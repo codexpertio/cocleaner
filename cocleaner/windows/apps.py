@@ -1,23 +1,29 @@
 """Installed apps: listing them, starting their own uninstaller, finding their data.
 
-The registry is only read. Each app is removed by the uninstaller it came with,
-the same one that Windows Settings starts.
+The list in the registry is only read. Each app is removed by the uninstaller it
+came with, the same one that Windows Settings starts. Store apps are removed by
+Windows itself.
 """
 
 from __future__ import annotations
 
-import ctypes
+import json
 import os
 import re
-from dataclasses import dataclass, field
+import time
+from dataclasses import dataclass, field, replace
 from pathlib import Path, PureWindowsPath
+from xml.etree import ElementTree
 
 from ..core import history
-from ..core.models import Item, total_size
+from ..core.cleaner import Report, clean
+from ..core.context import ActionError
+from ..core.models import Item, Method, Risk, Rule
 from ..core.safety import excluded
 from ..core.sizes import measure
-from . import remove
+from . import native, remove
 from .context import WinContext
+from .helper import Cancelled
 
 UNINSTALL = r"Software\Microsoft\Windows\CurrentVersion\Uninstall"
 GUID = re.compile(r"\{[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\}")
@@ -45,7 +51,16 @@ RUNTIME = re.compile(r"redistributable|\bruntime\b|\.net\b|webview2|\bdriver\b",
 DATA_FOLDERS = ("AppData/Roaming", "AppData/Local", "AppData/LocalLow", "AppData/Local/Programs")
 
 
-class UninstallError(Exception):
+SOURCES = {"All": "", "Desktop apps": "desktop", "Store apps": "store"}
+PACKAGE = re.compile(r"[\w.-]+_[\w.]+_\w*_[\w.~-]*_[a-z0-9]{13}")
+# Removing these takes away the Store, updates or security settings.
+KEEP_PACKAGES = ("Microsoft.WindowsStore", "Microsoft.DesktopAppInstaller", "Microsoft.SecHealthUI", "Microsoft.StorePurchaseApp")
+
+
+BROWSERS = {"googlechrome", "chromium", "mozillafirefox", "firefox", "brave", "microsoftedge", "opera", "vivaldi"}
+
+
+class UninstallError(ActionError):
     """With a message for the user."""
 
 
@@ -65,6 +80,25 @@ class WinApp:
     names: set[str] = field(default_factory=set)
     blocked: str = ""
     note: str = ""
+    source: str = "desktop"  # desktop, store, or data for what is left of a removed app
+    icon: str = ""
+    programs: set[str] = field(default_factory=set)  # full paths
+    files: list[Item] = field(default_factory=list)  # always empty: uninstallers remove the programs
+
+    @property
+    def ident(self) -> str:
+        return self.key[-1]
+
+    @property
+    def about(self) -> str:
+        return " · ".join(t for t in (self.version, self.publisher) if t)
+
+
+@dataclass
+class Plan:
+    packages: list[str] = field(default_factory=list)
+    blocked: str = ""
+    warnings: list[str] = field(default_factory=list)
 
 
 def base_name(name: str) -> str:
@@ -101,9 +135,11 @@ def parse(key: tuple, values: dict) -> WinApp | None:
     found = {base_name(name)}
     if not GUID.fullmatch(key[-1]):
         found.add(re.sub(r"_is1$", "", key[-1]))
-    icon = PureWindowsPath(text("DisplayIcon").split(",")[0].strip('"'))
+    app.icon = text("DisplayIcon")
+    icon = PureWindowsPath(app.icon.split(",")[0].strip('"'))
     if icon.suffix.lower() == ".exe" and "windows" not in [p.lower() for p in icon.parts]:
         found.add(icon.stem)
+        app.programs.add(str(icon))
     app.names = {
         n for n in map(normal, found) if len(n) >= 3 and n not in GENERIC | SHARED and n != normal(app.publisher)
     } | ({normal(base_name(name))} - GENERIC - SHARED - {""})
@@ -138,7 +174,77 @@ def installed() -> list[WinApp]:
     return sorted(apps, key=lambda a: a.name.lower())
 
 
+def store_apps() -> list[WinApp]:
+    """Store apps with an entry in the Start menu."""
+    out = native.powershell(
+        "$names = @{}; Get-StartApps | ? { $_.AppID -like '*!*' } | % { $names[$_.AppID.Split('!')[0]] = $_.Name }; "
+        "ConvertTo-Json -Compress @(Get-AppxPackage | ? { $names.ContainsKey($_.PackageFamilyName) -and "
+        "-not $_.IsFramework -and -not $_.NonRemovable -and $_.SignatureKind -ne 'System' } | % { @{ "
+        "name=$names[$_.PackageFamilyName]; full=$_.PackageFullName; id=$_.Name; version=[string]$_.Version; "
+        "folder=$_.InstallLocation; family=$_.PackageFamilyName } })"
+    )
+    found = []
+    for entry in json.loads(out or "[]"):
+        app = WinApp(("store", entry["family"], entry["full"]), entry["name"], entry["version"] or "", source="store")
+        app.folder = entry["folder"] or ""
+        app.publisher, app.icon = _manifest(Path(app.folder)) if app.folder else ("", "")
+        if entry["id"] in KEEP_PACKAGES:
+            app.blocked = "Windows needs this app"
+        found.append(app)
+    return found
+
+
+def _manifest(folder: Path) -> tuple[str, str]:
+    """Publisher and picture of a Store app."""
+    try:
+        root = ElementTree.parse(folder / "AppxManifest.xml").getroot()
+    except (OSError, ElementTree.ParseError):
+        return "", ""
+    properties = {e.tag.rpartition("}")[2]: (e.text or "").strip() for e in root.iterfind("{*}Properties/*")}
+    publisher = properties.get("PublisherDisplayName", "")
+    logo = folder / PureWindowsPath(properties.get("Logo", "")).as_posix()
+    try:
+        pictures = [logo, *sorted(logo.parent.glob(f"{logo.stem}.scale-*{logo.suffix}"))]
+        picture = next((str(p) for p in pictures if p.is_file()), "")
+    except (OSError, ValueError):
+        picture = ""
+    return ("" if publisher.startswith("ms-resource:") else publisher), picture
+
+
+def list_apps(_ctx: WinContext) -> list[WinApp]:
+    try:
+        store = store_apps()
+    except (ActionError, OSError, ValueError):
+        store = []  # the Store can be missing or turned off
+    return sorted([*installed(), *store], key=lambda a: a.name.lower())
+
+
+def removed(ctx: WinContext) -> set[tuple[str, str]]:
+    """Name and publisher of apps that were uninstalled: from our history and from Windows Installer."""
+    gone = {
+        (e["app"], str(e.get("publisher", ""))) for e in history.read(ctx)
+        if e.get("rule") == "uninstall" and isinstance(e.get("app"), str)
+    }
+    try:
+        out = native.powershell(
+            "ConvertTo-Json -Compress @(Get-WinEvent -FilterHashtable @{LogName='Application'; "
+            "ProviderName='MsiInstaller'; Id=1034} -ErrorAction SilentlyContinue | "
+            "% { @{ name=[string]$_.Properties[0].Value; publisher=[string]$_.Properties[4].Value } })"
+        )
+        gone |= {(e["name"], e["publisher"]) for e in json.loads(out or "[]") if e["name"]}
+    except (ActionError, OSError, ValueError):
+        pass
+    return gone
+
+
 def is_installed(app: WinApp) -> bool:
+    if app.source == "data":
+        return False
+    if app.source == "store":
+        out = native.powershell(
+            "ConvertTo-Json -Compress @(Get-AppxPackage | % PackageFamilyName)"
+        )
+        return app.key[1] in json.loads(out)
     import winreg as reg
 
     hive, view, name = app.key
@@ -163,7 +269,7 @@ def split_command(command: str, exists=os.path.isfile) -> tuple[str, str]:
     name = PureWindowsPath(program).name.lower()
     if name.removesuffix(".exe") in ("msiexec", "rundll32"):
         # Always the one from Windows, whatever folder the entry names.
-        program = str(PureWindowsPath(os.environ.get("SystemRoot", r"C:\Windows"), "System32", name.removesuffix(".exe") + ".exe"))
+        program = str(PureWindowsPath(native.windows_folder(), "System32", name.removesuffix(".exe") + ".exe"))
     elif not PureWindowsPath(program).is_absolute():
         raise UninstallError("The uninstaller of this app is not stored properly.")
     if not exists(program):
@@ -171,34 +277,13 @@ def split_command(command: str, exists=os.path.isfile) -> tuple[str, str]:
     return program, arguments.strip()
 
 
-class _Execute(ctypes.Structure):
-    _fields_ = [
-        ("cbSize", ctypes.c_uint32), ("fMask", ctypes.c_ulong), ("hwnd", ctypes.c_void_p),
-        ("lpVerb", ctypes.c_wchar_p), ("lpFile", ctypes.c_wchar_p), ("lpParameters", ctypes.c_wchar_p),
-        ("lpDirectory", ctypes.c_wchar_p), ("nShow", ctypes.c_int), ("hInstApp", ctypes.c_void_p),
-        ("lpIDList", ctypes.c_void_p), ("lpClass", ctypes.c_wchar_p), ("hkeyClass", ctypes.c_void_p),
-        ("dwHotKey", ctypes.c_uint32), ("hIcon", ctypes.c_void_p), ("hProcess", ctypes.c_void_p),
-    ]
+def find_data(ctx: WinContext, app: WinApp, apps: list[WinApp]) -> tuple[list[Item], list[Item]]:
+    """Folders in AppData named after the app. Other apps' folders come back blocked.
 
-
-def start_uninstaller(app: WinApp) -> None:
-    """Open the app's uninstaller. Windows itself asks for admin rights if it needs them."""
-    program, arguments = split_command(app.command)
-    no_async, no_error_box, show = 0x100, 0x400, 1
-    request = _Execute(
-        cbSize=ctypes.sizeof(_Execute), fMask=no_async | no_error_box, lpFile=program,
-        lpParameters=arguments, lpDirectory=str(PureWindowsPath(program).parent), nShow=show,
-    )
-    shell = ctypes.WinDLL("shell32", use_last_error=True)
-    if not shell.ShellExecuteExW(ctypes.byref(request)):
-        code = ctypes.get_last_error()
-        if code == 1223:
-            raise UninstallError("Cancelled. Nothing was removed.")
-        raise UninstallError(f"Windows could not start the uninstaller: {ctypes.FormatError(code)}")
-
-
-def find_data(ctx: WinContext, app: WinApp, apps: list[WinApp]) -> list[Item]:
-    """Folders in AppData named after the app. Other apps' folders come back blocked."""
+    The second list, data that only might belong to it, is always empty here.
+    """
+    if app.source == "store":
+        return [], []  # Windows removes it together with the app
     others = [a for a in apps if a.key != app.key]
     publisher = normal(app.publisher)
     found = {}
@@ -226,7 +311,7 @@ def find_data(ctx: WinContext, app: WinApp, apps: list[WinApp]) -> list[Item]:
         elif excluded(path, ctx):
             item.blocked = "on your never-touch list"
         items.append(item)
-    return items
+    return items, []
 
 
 def _folders(base: Path) -> list[Path]:
@@ -244,35 +329,92 @@ def _inside(folder: str, path: Path) -> bool:
     return inner == outer or inner.startswith(outer + os.sep)
 
 
-def note_uninstall(ctx: WinContext, app: WinApp) -> None:
-    history.record(
-        ctx, {"rule": "uninstall", "title": f"Uninstalled {app.name}", "bytes": app.size or 0, "paths": [], "failed": 0}
+def sign_out_warning(_ctx: WinContext, app: WinApp, data: list[Item]) -> str:
+    if not data and app.source != "store":
+        return ""
+    text = (
+        f"This signs you out of {app.name} and deletes its saved logins and settings. "
+        "Reinstalling it does not bring them back"
     )
+    if app.names & BROWSERS:
+        text += ". You are signed out of every website in it, and bookmarks and passwords that are not synced are lost"
+    return text
 
 
-def remove_data(ctx: WinContext, app: WinApp, items: list[Item]) -> list[tuple[Item, str]]:
-    """Move the folders to the Recycle Bin. Returns what stayed, and why."""
+def make_plan(_ctx: WinContext, app: WinApp) -> Plan:
+    plan = Plan(blocked=app.blocked)
+    if app.source == "store":
+        plan.warnings.append("Windows deletes its settings and files permanently, not to the Recycle Bin")
+    elif app.source == "desktop":
+        plan.warnings.append("Its own uninstaller opens. Follow its steps; it may ask for administrator approval")
+    if app.note:
+        plan.warnings.append(app.note)
+    return plan
+
+
+def leftovers_of(app: WinApp) -> WinApp:
+    """The same app after its removal, with only data to go."""
+    return replace(app, source="data", blocked="", note="")
+
+
+class AppFiles(Rule):
+    """Data of one app, picked by the user."""
+
+    id, title, group = "uninstall", "App data", "Uninstall"
+    risk = Risk.REVIEW
+
+    def __init__(self, app: WinApp, permanent: bool) -> None:
+        self.app, self.title = app, f"Data of {app.name}"
+        self.method = Method.DELETE if permanent else Method.TRASH
+
+    def apply(self, ctx, item):
+        for path in item.paths:
+            remove.check(path, ctx, [ctx.home / p for p in DATA_FOLDERS])
+            (remove.recycle if self.method is Method.TRASH else remove.delete)(path)
+
+
+def uninstall(ctx: WinContext, app: WinApp, plan: Plan, data: list[Item], permanent: bool, _helper=None) -> Report:
+    """Remove the app, then the chosen data. Data stays if the app did not go."""
+    if plan.blocked:
+        raise UninstallError(plan.blocked)
+    if app.source == "store":
+        if not PACKAGE.fullmatch(app.ident):
+            raise UninstallError("This Store app has an unexpected name.")
+        native.powershell("Remove-AppxPackage -Package $env:CC_PACKAGE", package=app.ident)
+    elif app.source == "desktop":
+        try:
+            native.start(*split_command(app.command))
+        except native.Refused:
+            raise Cancelled("Cancelled. The app was not removed.") from None
+        # Many uninstallers hand over to a copy of themselves, so waiting for the
+        # process to end is not enough. The app is gone once Windows stops listing it.
+        while is_installed(app):
+            if ctx.cancelled():
+                raise Cancelled(f"{app.name} is still installed, so its data was kept.")
+            time.sleep(0.5)
+        time.sleep(1.5)  # a moment for the uninstaller to delete its last files
     if is_installed(app):
         raise UninstallError(f"{app.name} is still installed, so its data was kept.")
-    fresh = {i.key: i for i in find_data(ctx, app, installed())}
-    done, stayed = [], []
-    for item in items:
-        now = fresh.get(item.key)
-        if now is None or now.blocked:
-            stayed.append((item, now.blocked if now else "no longer there"))
-            continue
-        try:
-            remove.check(now.paths[0], ctx, [ctx.home / p for p in DATA_FOLDERS])
-            remove.recycle(now.paths[0])
-            done.append(now)
-        except (OSError, remove.UnsafePath) as exc:
-            stayed.append((item, str(exc)))
-    if done:
+    if app.source != "data":
         history.record(
             ctx,
             {
-                "rule": "uninstall", "title": f"Data of {app.name}", "method": "trash", "bytes": total_size(done),
-                "paths": [str(i.paths[0]) for i in done], "failed": len(stayed),
+                "rule": "uninstall", "title": f"Uninstalled {app.name}", "method": app.source,
+                "bytes": app.size or 0, "paths": [app.name], "app": app.name, "publisher": app.publisher,
             },
         )
-    return stayed
+    # A fresh look: the uninstaller may have removed some of it itself.
+    fresh = {i.key: i for i in find_data(ctx, app, installed())[0]} if data else {}
+    report = Report()
+    rule = AppFiles(app, permanent)
+    items = []
+    for item in data:
+        now = fresh.get(item.key)
+        if now is not None and now.blocked:
+            report.skipped.append((rule, item, now.blocked))
+        elif now is not None:
+            items.append(now)
+    done = clean(ctx, [(rule, items)])
+    report.done += done.done
+    report.skipped += done.skipped
+    return report

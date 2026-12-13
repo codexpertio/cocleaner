@@ -26,7 +26,7 @@ def scan(ctx: Context, rules: list[Rule]) -> list[Result]:
             items.sort(key=lambda i: i.size or 0, reverse=True)
             results.append(Result(rule, items))
         except PermissionError:
-            results.append(Result(rule, error="only root can read this, use: sudo cocleaner scan"))
+            results.append(Result(rule, error="no permission to look here"))
         except Exception as exc:  # noqa: BLE001 - report it and carry on
             results.append(Result(rule, error=f"{type(exc).__name__}: {exc}"))
     return results

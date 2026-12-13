@@ -1,14 +1,12 @@
 from __future__ import annotations
 
-from gi.repository import Adw, Gio, Gtk
+from gi.repository import Adw, Gtk
 
-from .. import helper
 from ..core.cleaner import clean
-from ..core.context import Context
 from ..core.models import SIGN_OUT, Method, Risk, total_size
 from ..core.scanner import Result, scan
 from ..core.sizes import human
-from ..rules import all_rules
+from ..platform import NEEDS_ROOT, TO_TRASH, Context, all_rules, helper, show_in_folder
 from .common import Working, confirm, count, dim, group, icon_button, in_background, name, page, result_page, row, tell, ui
 
 GROUPS = ("Your files", "Developer caches", "System", "Leftovers")
@@ -165,7 +163,7 @@ class CleanPage(Gtk.Stack):
                     entry.add_suffix(dim(human(item.size)))
                 if item.paths:
                     entry.add_suffix(
-                        icon_button("folder-open-symbolic", "Open folder", lambda p=item.paths[0]: self._open(p))
+                        icon_button("folder-open-symbolic", "Open folder", lambda p=item.paths[0]: show_in_folder(self.window, p))
                     )
                 line.add_row(entry)
                 boxes.append((item.key, box))
@@ -176,10 +174,6 @@ class CleanPage(Gtk.Stack):
         line.connect("notify::expanded", fill)
         sync()
         return line
-
-    def _open(self, path) -> None:
-        launcher = Gtk.FileLauncher(file=Gio.File.new_for_path(str(path)))
-        launcher.open_containing_folder(self.window, None, None)
 
     def reveal(self, rule_id: str) -> None:
         line = self.rows.get(rule_id)
@@ -202,7 +196,7 @@ class CleanPage(Gtk.Stack):
         items = [i for _, found in chosen for i in found]
         text = f"{len(items)} selected · {human(total_size(items))}" if items else "Nothing selected"
         if any(rule.needs_root for rule, _ in chosen):
-            text += " · needs password"
+            text += f" · {NEEDS_ROOT}"
         self.summary.set_label(text)
         self.button.set_sensitive(bool(items))
 
@@ -215,13 +209,13 @@ class CleanPage(Gtk.Stack):
         if delete:
             lines.append(f"{count(len(delete))} ({human(total_size(delete))}) will be deleted permanently.")
         if trash:
-            lines.append(f"{count(len(trash))} ({human(total_size(trash))}) will be moved to Trash.")
+            lines.append(f"{count(len(trash))} ({human(total_size(trash))}) will be moved {TO_TRASH}.")
         lines += [f"{i.label}: {i.note}." for _, found in chosen for i in found if "may also delete" in i.note][:8]
         logins = [rule.title for rule, _ in chosen if rule.signs_out]
         if logins:
             lines.append(f"⚠ {SIGN_OUT} Affects: {', '.join(logins)}.")
         lines.append("Includes: " + ", ".join(rule.title for rule, _ in chosen) + ".")
-        verb = f"Delete {human(total_size(delete))}" if delete else "Move to Trash"
+        verb = f"Delete {human(total_size(delete))}" if delete else f"Move {TO_TRASH}"
         confirm(self.window, f"Clean {count(len(items))}?", "\n\n".join(lines), verb, lambda: self._run(chosen))
 
     def _cancel(self) -> None:
@@ -257,7 +251,7 @@ class CleanPage(Gtk.Stack):
                 return
             lines = []
             if report.trashed:
-                lines.append(f"{human(report.trashed)} moved to Trash. Empty it to free the space.")
+                lines.append(f"{human(report.trashed)} moved {TO_TRASH}. Empty it to free the space.")
             if report.skipped:
                 lines.append(f"Left alone: {count(len(report.skipped))}.")
             skipped = [(i.label, why) for _, i, why in report.skipped]

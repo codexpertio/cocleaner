@@ -35,6 +35,10 @@ DATA_FOLDERS = (
 )
 
 
+# As named in the window.
+SOURCES = {"All": "", "APT": "apt", "Snap": "snap", "Flatpak": "flatpak", "AppImage": "appimage", "Manual": "manual"}
+
+
 @dataclass
 class App:
     source: str  # apt, snap, flatpak, appimage or manual
@@ -48,6 +52,11 @@ class App:
     folder: str = ""  # where its programs live, if it has its own folder
     files: list[Item] = field(default_factory=list)  # removed by us, not by a package tool
     user_install: bool = False  # flatpak only
+
+    @property
+    def about(self) -> str:
+        source = next(name for name, value in SOURCES.items() if value == self.source)
+        return f"{source} {self.version}".strip()
 
     @property
     def needs_root(self) -> bool:
@@ -329,6 +338,11 @@ def make_plan(ctx: Context, app: App) -> Plan:
     elif app.source == "manual" and app.folder:
         plan.warnings.append(f"Only the launcher is removed. The program stays in {app.folder}")
     return plan
+
+
+def leftovers_of(app: App) -> App:
+    """The same app after its removal, with only data to go."""
+    return App("manual", app.ident, app.name, names=app.names, icon=app.icon)
 
 
 def remove_package(ctx: Context, source: str, name: str, approved: list[str]) -> None:

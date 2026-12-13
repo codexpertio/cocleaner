@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import os
-import pwd
 import sys
+from pathlib import Path
 
 import gi
 
@@ -11,7 +11,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
 from .. import __version__  # noqa: E402
-from ..core.context import target_uid  # noqa: E402
+from ..platform import WINDOWS, target_uid  # noqa: E402
 from .clean import CleanPage  # noqa: E402
 from .common import name  # noqa: E402
 from .memory import MemoryPage  # noqa: E402
@@ -158,7 +158,7 @@ class Window(Adw.ApplicationWindow):
             application_name="CoCleaner", application_icon="cocleaner", version=__version__,
             license_type=Gtk.License.GPL_3_0_ONLY, website="https://github.com/codexpertio/cocleaner",
             comments="Clean caches and leftovers, uninstall apps with their data, and free memory.\n\n"
-            "Not affiliated with Canonical.",
+            "Not affiliated with Canonical, Microsoft or the makers of CCleaner.",
         ).present(self)
 
 
@@ -170,6 +170,9 @@ class Application(Adw.Application):
     def _activate(self, _) -> None:
         window = self.get_active_window()
         if not window:
+            if WINDOWS:  # the app's own icons sit next to the program
+                Gtk.IconTheme.get_for_display(Gdk.Display.get_default()).add_search_path(str(_icons()))
+            Gtk.Window.set_default_icon_name("cocleaner")
             style = Gtk.CssProvider()
             style.load_from_data(CSS, -1)
             Gtk.StyleContext.add_provider_for_display(
@@ -189,10 +192,17 @@ class Application(Adw.Application):
         window.present()
 
 
-def run() -> int:
+def _icons() -> Path:
+    packaged = getattr(sys, "_MEIPASS", None)
+    return Path(packaged) / "icons" if packaged else Path(__file__).parents[2] / "packaging"
+
+
+def _become_user() -> None:
+    """Started with sudo: the window must not run as root."""
+    import pwd
+
     uid = target_uid()
     if os.geteuid() == 0 and uid != 0:
-        # Started with sudo: the window must not run as root.
         user = pwd.getpwuid(uid)
         os.initgroups(user.pw_name, user.pw_gid)
         os.setgid(user.pw_gid)
@@ -201,6 +211,11 @@ def run() -> int:
         os.environ.setdefault("XDG_RUNTIME_DIR", f"/run/user/{uid}")
         for variable in ("XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME"):
             os.environ.pop(variable, None)
+
+
+def run() -> int:
+    if not WINDOWS:
+        _become_user()
     GLib.set_application_name("CoCleaner")
     if not Gtk.init_check():
         print("No display. For the command line, see: cocleaner --help", file=sys.stderr)

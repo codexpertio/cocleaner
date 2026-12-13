@@ -2,23 +2,20 @@ from __future__ import annotations
 
 import os
 
-from gi.repository import Adw, GLib, Gtk
+from gi.repository import Adw, Gdk, GLib, Gtk
 
-from .. import helper, memory
-from ..apps import App, find_data, list_apps, make_plan, sign_out_warning, uninstall
-from ..core.context import Context
 from ..core.models import total_size
 from ..core.sizes import human
+from ..platform import TO_TRASH, WINDOWS, Context, apps, helper, memory
 from .common import (
     Working, confirm, count, dim, group, in_background, name, page, result_page, row, tell,
 )
 
-SOURCES = {"All": "", "APT": "apt", "Snap": "snap", "Flatpak": "flatpak", "AppImage": "appimage", "Manual": "manual"}
-LABELS = {value: key for key, value in SOURCES.items()}
 
-
-def app_icon(app: App, size: int = 32) -> Gtk.Image:
-    if os.path.isabs(app.icon) and os.path.exists(app.icon):
+def app_icon(app, size: int = 32) -> Gtk.Image:
+    if WINDOWS and not app.icon.lower().endswith(".png"):
+        image = _windows_icon(app.icon, size)
+    elif os.path.isabs(app.icon) and os.path.exists(app.icon):
         image = Gtk.Image.new_from_file(app.icon)
     else:
         theme = Gtk.IconTheme.get_for_display(Gtk.Widget.get_display(Gtk.Label()))
@@ -28,17 +25,30 @@ def app_icon(app: App, size: int = 32) -> Gtk.Image:
     return image
 
 
+def _windows_icon(source: str, size: int) -> Gtk.Image:
+    from ..windows.native import icon_pixels
+
+    size *= 2  # sharp on scaled screens
+    pixels = icon_pixels(source, size) if source else None
+    if not pixels:
+        return Gtk.Image.new_from_icon_name("application-x-executable")
+    return Gtk.Image.new_from_paintable(
+        Gdk.MemoryTexture.new(size, size, Gdk.MemoryFormat.B8G8R8A8, GLib.Bytes.new(pixels), size * 4)
+    )
+
+
 class UninstallPage(Adw.Bin):
     def __init__(self, window) -> None:
         super().__init__()
         self.window = window
-        self.apps: list[App] = []
+        self.apps: list = []
+        self.stop = False
         self.number = 0
         self.loaded = self.busy = False
 
         self.search = Gtk.SearchEntry(placeholder_text="Search apps", hexpand=True)
         self.search.connect("search-changed", lambda _: self.listing.invalidate_filter())
-        self.source = Gtk.DropDown.new_from_strings(list(SOURCES))
+        self.source = Gtk.DropDown.new_from_strings(list(apps.SOURCES))
         name(self.source, "Show apps from")
         self.source.connect("notify::selected", lambda *_: self.listing.invalidate_filter())
         self.order = Gtk.DropDown.new_from_strings(["By name", "By size"])
@@ -91,16 +101,16 @@ class UninstallPage(Adw.Bin):
         self.number += 1
         number = self.number
 
-        def done(apps, error):
+        def done(found, error):
             if number != self.number:
                 return
             if error:
                 self.window.toast(f"Could not list apps: {error}")
                 return
-            self.apps = apps
+            self.apps = found
             self.listing.remove_all()
-            for app in apps:
-                line = row(app.name, f"{LABELS[app.source]} {app.version}".strip())
+            for app in found:
+                line = row(app.name, app.about)
                 line.set_title_lines(1)
                 line.set_subtitle_lines(1)
                 line.add_prefix(app_icon(app))
@@ -110,10 +120,10 @@ class UninstallPage(Adw.Bin):
                 line.app = app
                 self.listing.append(line)
 
-        in_background(lambda: list_apps(Context()), done)
+        in_background(lambda: apps.list_apps(Context()), done)
 
     def _matches(self, line) -> bool:
-        source = list(SOURCES.values())[self.source.get_selected()]
+        source = list(apps.SOURCES.values())[self.source.get_selected()]
         text = self.search.get_text().lower().strip()
         app = line.app
         return (not source or app.source == source) and (text in app.name.lower() or text in app.ident.lower())
@@ -125,7 +135,7 @@ class UninstallPage(Adw.Bin):
 
     # ------------------------------------------------------------ one app
 
-    def _open(self, app: App) -> None:
+    def _open(self, app) -> None:
         if self.busy:
             return
         self.current = app
@@ -136,7 +146,7 @@ class UninstallPage(Adw.Bin):
 
         def work():
             ctx = Context()
-            return make_plan(ctx, app), *find_data(ctx, app, self.apps)
+            return apps.make_plan(ctx, app), *apps.find_data(ctx, app, self.apps)
 
         def done(found, error):
             if self.current is not app or self.busy:
@@ -155,14 +165,14 @@ class UninstallPage(Adw.Bin):
         self.split.bind_property("collapsed", button, "visible", 2)  # 2 = SYNC_CREATE
         return button
 
-    def _show(self, app: App, plan, sure, maybe) -> None:
+    def _show(self, app, plan, sure, maybe) -> None:
         head = Gtk.Box(spacing=16)
         head.append(app_icon(app, 64))
         words = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER)
         title = Gtk.Label(label=app.name, xalign=0, wrap=True)
         title.add_css_class("title-2")
         words.append(title)
-        about = dim(" · ".join(x for x in (app.version, LABELS[app.source]) if x))
+        about = dim(app.about)
         about.set_xalign(0)
         about.set_wrap(True)
         words.append(about)
@@ -180,8 +190,8 @@ class UninstallPage(Adw.Bin):
         if app.source == "apt":
             for package in plan.packages:
                 going.add(row(package, "Package"))
-        elif app.source in ("snap", "flatpak"):
-            line = row(app.ident, LABELS[app.source])
+        elif app.source in ("snap", "flatpak", "desktop", "store"):
+            line = row(app.name if WINDOWS else app.ident, app.about)
             if app.size:
                 line.add_suffix(dim(human(app.size)))
             going.add(line)
@@ -189,8 +199,9 @@ class UninstallPage(Adw.Bin):
             line = row(item.label, str(item.paths[0].parent))
             line.add_suffix(dim(human(item.size)))
             going.add(line)
-        children.append(going)
-        logins = sign_out_warning(Context(), app, [*sure, *maybe])
+        if app.source not in ("data",):
+            children.append(going)
+        logins = apps.sign_out_warning(Context(), app, [*sure, *maybe])
         if plan.warnings or logins:
             notes = group("Please note")
             for warning in [w for w in (logins, *plan.warnings) if w]:
@@ -230,11 +241,11 @@ class UninstallPage(Adw.Bin):
         children.append(button)
         self.detail.set_child(page(*children))
 
-    def _ask(self, app: App, plan, data) -> None:
+    def _ask(self, app, plan, data) -> None:
         lines = []
         if len(plan.packages) > 1:
             lines.append("Packages: " + ", ".join(plan.packages) + ".")
-        logins = sign_out_warning(Context(), app, data)
+        logins = apps.sign_out_warning(Context(), app, data)
         if logins:
             lines.append(f"⚠ {logins}.")
         lines += [f"{w}." for w in plan.warnings]
@@ -245,7 +256,7 @@ class UninstallPage(Adw.Bin):
         extra = None
         permanent = Gtk.CheckButton(label="Delete app data permanently")
         if data or app.files:
-            trash = Gtk.CheckButton(label="Move app data to Trash", active=True)
+            trash = Gtk.CheckButton(label=f"Move app data {TO_TRASH}", active=True)
             permanent.set_group(trash)
             extra = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
             extra.append(trash)
@@ -255,25 +266,32 @@ class UninstallPage(Adw.Bin):
             lambda: self._run(app, plan, data, permanent.get_active()), extra,
         )
 
-    def _run(self, app: App, plan, data, permanent: bool, force: bool = False) -> None:
+    def _run(self, app, plan, data, permanent: bool, force: bool = False) -> None:
         self.busy = True
-        spinner = Working()
-        spinner.say(f"Removing {app.name}…", "This step cannot be stopped safely")
+        self.stop = False
+        if app.source == "desktop":  # its own uninstaller does the work
+            spinner = Working(lambda: setattr(self, "stop", True))
+            spinner.button.set_label("Stop waiting")
+            spinner.say(f"Waiting for the uninstaller of {app.name}…", "Follow its steps. Data is removed only after the app is gone")
+        else:
+            spinner = Working()
+            spinner.say(f"Removing {app.name}…", "This step cannot be stopped safely")
         self.detail.set_child(spinner)
 
         def work():
             ctx = Context()
+            ctx.cancelled = lambda: self.stop
             left = memory.close(ctx, memory.running(ctx, app), force=force, wait=8)
             if left:
                 return None
-            return uninstall(ctx, app, plan, data, permanent, helper.client(ctx))
+            return apps.uninstall(ctx, app, plan, data, permanent, helper.client(ctx))
 
         def done(report, error):
             self.busy = False
             if error:
                 self._open(app)
                 if isinstance(error, helper.Cancelled):
-                    self.window.toast("Cancelled. The app was not removed.")
+                    self.window.toast(str(error))
                 else:
                     tell(self.window, f"Could not remove {app.name}", str(error))
                 return
@@ -289,13 +307,13 @@ class UninstallPage(Adw.Bin):
 
         in_background(work, done)
 
-    def _finished(self, app: App, report) -> None:
+    def _finished(self, app, report) -> None:
         self.rescan()
 
         def done(found, _error):
             lines = []
             if report.trashed:
-                lines.append(f"{human(report.trashed)} moved to Trash. Empty it to free the space.")
+                lines.append(f"{human(report.trashed)} moved {TO_TRASH}. Empty it to free the space.")
             left = [i for items in found or ([], []) for i in items]
             if left:
                 lines.append("Still on disk: " + ", ".join(i.label for i in left))
@@ -305,12 +323,12 @@ class UninstallPage(Adw.Bin):
                 buttons.append(("Review what is left", lambda: self._leftovers(app, left)))
             self.detail.set_child(result_page(f"{app.name} removed", lines, skipped, buttons))
 
-        in_background(lambda: find_data(Context(), app, self.apps), done)
+        in_background(lambda: apps.find_data(Context(), app, self.apps), done)
 
-    def _leftovers(self, app: App, left) -> None:
+    def _leftovers(self, app, left) -> None:
         """The same page again, with only data to remove."""
-        rest = App("manual", app.ident, app.name, names=app.names, icon=app.icon)
-        plan = make_plan(Context(), rest)
+        rest = apps.leftovers_of(app)
+        plan = apps.make_plan(Context(), rest)
         self.current = rest
         self._show(rest, plan, [], left)
 

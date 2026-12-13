@@ -12,6 +12,7 @@ from pathlib import Path
 
 from ..core.safety import UnsafePath, excluded
 from ..core.sizes import extended
+from . import native
 from .context import WinContext
 
 # Names given to things while they are being deleted.
@@ -76,6 +77,33 @@ def _erase(aside: Path) -> None:
             os.unlink(aside)
         except PermissionError as exc:
             _writable_again(os.unlink, aside, exc)
+
+
+def delete_as_admin(path: Path) -> None:
+    """Delete with administrator rights, only where no normal user could swap
+    something for a link while we work. Whatever else is inside stays."""
+    left = _delete_trusted(str(path))
+    if left:
+        raise OSError(f"{left} left: in use, or owned by a user")
+
+
+def _delete_trusted(path: str) -> int:
+    """Returns how many entries had to stay."""
+    if not os.path.isdir(path) or os.path.islink(path) or os.path.isjunction(path):
+        try:
+            (os.rmdir if os.path.isjunction(path) else os.unlink)(path)
+        except OSError:
+            return 1
+        return 0
+    if not native.trusted_owner(path):
+        return 1
+    left = sum(_delete_trusted(entry.path) for entry in list(os.scandir(path)))
+    if not left:
+        try:
+            os.rmdir(path)
+        except OSError:
+            return 1
+    return left
 
 
 class _FileOperation(ctypes.Structure):
