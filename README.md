@@ -52,14 +52,13 @@ downloaded it from the Releases page above, choose **More info → Run anyway**.
 
 ### Updates
 
-From version 1.1.0, CoCleaner tells you when a new version is out. Click
+CoCleaner tells you when a new version is out. Click
 **Update** in the bar at the top and approve it. The app checks the download,
 installs it and opens again.
 
 It asks GitHub once a day and sends nothing about you. To stop that, turn off
 **Preferences → Check for updates**. You can still look yourself with
-**menu → Check for Updates**. Version 1.0.0 cannot do this yet, so install the
-next version by hand once.
+**menu → Check for Updates**.
 
 ## Use
 

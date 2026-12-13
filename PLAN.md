@@ -173,7 +173,7 @@ The CLI comes first so the deletion logic is proven before a GUI sits on top of 
 
 ### Status
 
-M1 to M7 are built (version 1.1.0). Not built: unused Flatpak runtimes, saved snap snapshots, and everything under "Later".
+M1 to M7 are built (version 1.0.0). Not built: unused Flatpak runtimes, saved snap snapshots, and everything under "Later".
 Tested in an Ubuntu 24.04 container: install, APT removal, system cleaning, the window, `pkexec`. Not tested for real: removing snaps and Flatpaks, journal trimming, Docker cleanup, clearing swap, dropping the file cache, the low memory alert.
 
 ## Windows version
