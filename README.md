@@ -7,6 +7,8 @@ Nothing is removed until you have seen it and approved it.
 
 > Independent open source project. Not affiliated with or endorsed by Canonical.
 
+![Overview page showing how much space can be freed and the largest items](docs/screenshots/overview.png)
+
 ## Features
 
 - **Clean:** browser and app caches, developer caches (pip, npm, Playwright and
@@ -23,12 +25,12 @@ Ubuntu 24.04 or later. The installer adds anything else it needs.
 
 ## Install
 
-1. Download `ubuntu-cleaner_1.0.0_all.deb` from the
+1. Download `ubuntu-cleaner_1.0.1_all.deb` from the
    [Releases page](https://github.com/mukto90/ubuntu-cleaner/releases).
 2. Open a terminal in the download folder and run:
 
    ```bash
-   sudo apt install ./ubuntu-cleaner_1.0.0_all.deb
+   sudo apt install ./ubuntu-cleaner_1.0.1_all.deb
    ```
 
 3. Open **Ubuntu Cleaner** from the app menu.
@@ -39,6 +41,8 @@ To update, install the newer file the same way. No release there yet? See
 ## Use
 
 ### Clean up
+
+![Clean page with safe items ticked and others marked for review](docs/screenshots/clean.png)
 
 1. Open **Clean**. The app scans first and changes nothing.
 2. Click the arrow on a row to see exactly what is in it.
@@ -54,6 +58,8 @@ Your password is asked only when system files are selected.
 | Sign-out | May sign you out of some apps |
 
 ### Uninstall an app
+
+![Uninstall page listing an app, its package and its data](docs/screenshots/uninstall.png)
 
 1. Open **Uninstall** and pick an app.
 2. Check the packages and app data listed. Untick any data you want to keep.
@@ -131,7 +137,7 @@ The last two lines remove your preferences, history and memory alert.
 git clone https://github.com/mukto90/ubuntu-cleaner.git
 cd ubuntu-cleaner
 packaging/build-deb.sh
-sudo apt install ./dist/ubuntu-cleaner_1.0.0_all.deb
+sudo apt install ./dist/ubuntu-cleaner_1.0.1_all.deb
 ```
 
 ## Contribute

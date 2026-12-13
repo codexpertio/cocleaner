@@ -13,14 +13,18 @@ def in_background(work, done) -> None:
             result, error = work(), None
         except Exception as exc:  # noqa: BLE001 - handed to the caller
             result, error = None, exc
-        GLib.idle_add(lambda: done(result, error) and False)
+        ui(done, result, error)
 
     threading.Thread(target=run, daemon=True).start()
 
 
 def ui(function, *args) -> None:
-    """Call a function in the main loop from a worker thread."""
-    GLib.idle_add(lambda: function(*args) and False)
+    """Call a function in the main loop from a worker thread.
+
+    Not at idle priority: where drawing is slow, a spinner keeps the loop busy
+    and idle callbacks would never run.
+    """
+    GLib.idle_add(lambda: function(*args) and False, priority=GLib.PRIORITY_DEFAULT)
 
 
 def row(title: str, subtitle: str = "", kind=Adw.ActionRow):
