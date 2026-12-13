@@ -1,4 +1,4 @@
-# Ubuntu Cleaner: UI Plan
+# CoCleaner: UI Plan
 
 Companion to [PLAN.md](PLAN.md). Sizes in the wireframes are samples.
 

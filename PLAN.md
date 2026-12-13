@@ -1,4 +1,4 @@
-# Ubuntu Cleaner: Project Plan
+# CoCleaner: Project Plan
 
 ## 1. Goal
 
@@ -14,7 +14,7 @@ The main rule: never delete anything the user did not see and approve.
 
 | Topic | Choice | Reason |
 |---|---|---|
-| Name | `ubuntu-cleaner` for the package and command, `ubuntu_cleaner` for the Python module | |
+| Name | `cocleaner` for the package and command, `cocleaner` for the Python module | |
 | Target | Ubuntu 24.04 and later | Current LTS with libadwaita 1.5 |
 | Language | Python 3.12 | Ships with Ubuntu |
 | Interface | GTK4 + libadwaita GUI, plus a CLI | Native GNOME look |
@@ -32,7 +32,7 @@ GUI (GTK4)     CLI
 ```
 
 ```
-ubuntu_cleaner/
+cocleaner/
   core/      scanner, sizes, safety, history log
   rules/     one module per cleanup category
   apps/      apt, snap, flatpak, appimage
@@ -175,6 +175,10 @@ The CLI comes first so the deletion logic is proven before a GUI sits on top of 
 
 M1 to M7 are built (version 1.0.0). Not built: unused Flatpak runtimes, saved snap snapshots, and everything under "Later".
 Tested in an Ubuntu 24.04 container: install, APT removal, system cleaning, the window, `pkexec`. Not tested for real: removing snaps and Flatpaks, journal trimming, Docker cleanup, clearing swap, dropping the file cache, the low memory alert.
+
+## Windows version
+
+Shares `core` (sizes, scanning, history, settings) with Ubuntu. Rules, removal and the window live in `cocleaner/windows`. First version: the signed-in user's own files only, no admin rights. Later: Windows Update cache, uninstaller with app data, memory. Never: registry cleaning.
 
 ## 9. Testing
 

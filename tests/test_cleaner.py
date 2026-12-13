@@ -2,24 +2,29 @@
 
 import io
 import os
+import sys
 import tempfile
+import time
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-from ubuntu_cleaner import memory
-from ubuntu_cleaner.apps import App, find_data, list_apps, make_plan, remove_package, uninstall
-from ubuntu_cleaner.cli.main import main, printable
-from ubuntu_cleaner.core import history
-from ubuntu_cleaner.core.cleaner import clean
-from ubuntu_cleaner.core.context import ActionError, Context
-from ubuntu_cleaner.core.safety import UnsafePath, check_removable
-from ubuntu_cleaner.core.scanner import scan
-from ubuntu_cleaner.core.settings import Settings
-from ubuntu_cleaner.core.sizes import measure
-from ubuntu_cleaner.helper import main as helper_main
-from ubuntu_cleaner.leftovers import (
+if sys.platform == "win32":
+    raise unittest.SkipTest("Ubuntu only")
+
+from cocleaner import memory
+from cocleaner.apps import App, find_data, list_apps, make_plan, remove_package, uninstall
+from cocleaner.cli.main import main, printable
+from cocleaner.core import history
+from cocleaner.core.cleaner import clean
+from cocleaner.core.context import ActionError, Context
+from cocleaner.core.safety import UnsafePath, check_removable
+from cocleaner.core.scanner import scan
+from cocleaner.core.settings import Settings
+from cocleaner.core.sizes import measure
+from cocleaner.helper import main as helper_main
+from cocleaner.leftovers import (
     BrokenLaunchers,
     BrokenServices,
     InstallerFiles,
@@ -31,8 +36,8 @@ from ubuntu_cleaner.leftovers import (
     UnusedSources,
     exec_program,
 )
-from ubuntu_cleaner.rules.system import JournalLogs, OldSnaps, TempFiles, UnusedPackages
-from ubuntu_cleaner.rules.user import AppCaches, BrowserCache, Thumbnails, Trash
+from cocleaner.rules.system import JournalLogs, OldSnaps, TempFiles, UnusedPackages
+from cocleaner.rules.user import AppCaches, BrowserCache, Thumbnails, Trash
 
 OUTPUT = {
     "dpkg-query": "ii \tlinux-image-7.0\t10\nrc \tlinux-modules-6.0\t\nrc \tcups\t5\nii \toldlib\t100\n",
@@ -228,14 +233,18 @@ class SystemRules(FakeSystem):
 
     def test_temp_files_must_be_old_and_idle(self):
         old, busy, new = (self.write(self.root / "tmp" / n) for n in ("old", "busy", "new"))
-        for path in (old, busy):
-            os.utime(path, (0, 0))
+        self.write(self.root / "tmp/.X0-lock")
+        os.utime(old, (0, 0))
         self.process(1, "app", busy)
-        self.assertEqual([i.label for i in TempFiles().scan(self.ctx)], [str(old)])
+        self.assertEqual(TempFiles().scan(self.ctx), [])  # an old change date can be unpacked
+        later = time.time() + 30 * 86400
+        os.utime(new, (later, later))
+        with mock.patch("cocleaner.rules.system.time.time", lambda: later):
+            self.assertEqual([i.label for i in TempFiles().scan(self.ctx)], [str(old)])
 
     def test_system_rules_are_never_cleaned_here(self):
         deb = self.write(self.root / "var/cache/apt/archives/a.deb")
-        from ubuntu_cleaner.rules.system import AptCache
+        from cocleaner.rules.system import AptCache
 
         report = self.run_clean(AptCache())
         self.assertTrue(deb.exists())
@@ -245,8 +254,8 @@ class SystemRules(FakeSystem):
 class Cli(FakeSystem):
     def output(self, *args, answer=None):
         out = io.StringIO()
-        with mock.patch("ubuntu_cleaner.cli.main._context", lambda uid: self.context()), \
-             mock.patch("ubuntu_cleaner.cli.main.target_uid", os.getuid), \
+        with mock.patch("cocleaner.cli.main._context", lambda uid: self.context()), \
+             mock.patch("cocleaner.cli.main.target_uid", os.getuid), \
              mock.patch("builtins.input", lambda _: answer), redirect_stdout(out):
             code = main(list(args))
         return code, out.getvalue()
@@ -377,7 +386,7 @@ class Uninstalling(FakeSystem):
         self.assertEqual([i.label for i in maybe], ["~/.config/cool-editor-old"])
 
     def test_sign_out_warning(self):
-        from ubuntu_cleaner.apps import sign_out_warning
+        from cocleaner.apps import sign_out_warning
 
         self.write(".cache/cool-editor/a")
         warn = lambda app: sign_out_warning(self.ctx, app, find_data(self.ctx, self.app, [self.app])[0])
@@ -385,6 +394,14 @@ class Uninstalling(FakeSystem):
         self.write(".config/cool-editor/a")
         self.assertIn("signs you out of Cool Editor", warn(self.app))
         self.assertIn("every website", warn(App("snap", "firefox", "Firefox", names={"firefox"})))
+
+    def test_dot_folder_of_a_namesake_tool_is_not_preselected(self):
+        app = App("apt", "cool-desktop", "Cool", names={"cool", "cooldesktop"}, programs={"cool-desktop"})
+        for folder in (".cool", ".cool-desktop", ".config/cool"):
+            self.write(f"{folder}/a")
+        sure, maybe = find_data(self.ctx, app, [app])
+        self.assertEqual({i.label for i in sure}, {"~/.cool-desktop", "~/.config/cool"})
+        self.assertEqual([i.label for i in maybe], ["~/.cool"])
 
     def test_shared_data_is_locked(self):
         self.write(".config/cool-editor/a")

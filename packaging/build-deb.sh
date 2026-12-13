@@ -1,22 +1,22 @@
 #!/bin/bash
-# Builds dist/ubuntu-cleaner_<version>_all.deb
+# Builds dist/cocleaner_<version>_all.deb
 set -euo pipefail
 cd "$(dirname "$0")/.."
 umask 022
-version=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' ubuntu_cleaner/__init__.py)
+version=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' cocleaner/__init__.py)
 root=$(mktemp -d)
 trap 'rm -rf "$root"' EXIT
 
 lib=$root/usr/lib/python3/dist-packages
-mkdir -p "$lib" "$root/DEBIAN" "$root/usr/share/doc/ubuntu-cleaner" dist
-find ubuntu_cleaner -name '*.py' -exec install -Dm644 '{}' "$lib/{}" \;
-install -Dm755 packaging/ubuntu-cleaner "$root/usr/bin/ubuntu-cleaner"
-install -Dm755 packaging/ubuntu-cleaner-helper "$root/usr/libexec/ubuntu-cleaner-helper"
-install -Dm644 packaging/io.github.ubuntu_cleaner.desktop -t "$root/usr/share/applications"
-install -Dm644 packaging/io.github.ubuntu_cleaner.policy -t "$root/usr/share/polkit-1/actions"
-install -Dm644 packaging/ubuntu-cleaner.svg -t "$root/usr/share/icons/hicolor/scalable/apps"
-install -m644 README.md "$root/usr/share/doc/ubuntu-cleaner/README.md"
-cat > "$root/usr/share/doc/ubuntu-cleaner/copyright" <<'COPYRIGHT'
+mkdir -p "$lib" "$root/DEBIAN" "$root/usr/share/doc/cocleaner" dist
+find cocleaner -name '*.py' -not -path 'cocleaner/windows/*' -exec install -Dm644 '{}' "$lib/{}" \;
+install -Dm755 packaging/cocleaner "$root/usr/bin/cocleaner"
+install -Dm755 packaging/cocleaner-helper "$root/usr/libexec/cocleaner-helper"
+install -Dm644 packaging/io.github.mukto90.cocleaner.desktop -t "$root/usr/share/applications"
+install -Dm644 packaging/io.github.mukto90.cocleaner.policy -t "$root/usr/share/polkit-1/actions"
+install -Dm644 packaging/cocleaner.svg -t "$root/usr/share/icons/hicolor/scalable/apps"
+install -m644 README.md "$root/usr/share/doc/cocleaner/README.md"
+cat > "$root/usr/share/doc/cocleaner/copyright" <<'COPYRIGHT'
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Source: https://github.com/mukto90/ubuntu-cleaner
 
@@ -28,10 +28,10 @@ License: GPL-3
 COPYRIGHT
 
 cat > "$root/DEBIAN/control" <<CONTROL
-Package: ubuntu-cleaner
+Package: cocleaner
 Version: $version
 Architecture: all
-Maintainer: Ubuntu Cleaner <root@localhost>
+Maintainer: CoCleaner <root@localhost>
 Installed-Size: $(du -sk --apparent-size "$root/usr" | cut -f1)
 Depends: python3 (>= 3.12), python3-gi, gir1.2-gtk-4.0, gir1.2-adw-1 (>= 1.5), pkexec, polkitd
 Recommends: libnotify-bin
@@ -46,16 +46,16 @@ cat > "$root/DEBIAN/postinst" <<'POSTINST'
 #!/bin/sh
 set -e
 if [ "$1" = configure ] && command -v py3compile >/dev/null; then
-    py3compile -p ubuntu-cleaner
+    py3compile -p cocleaner
 fi
 POSTINST
 cat > "$root/DEBIAN/prerm" <<'PRERM'
 #!/bin/sh
 set -e
 if command -v py3clean >/dev/null; then
-    py3clean -p ubuntu-cleaner
+    py3clean -p cocleaner
 fi
 PRERM
 chmod 755 "$root/DEBIAN/postinst" "$root/DEBIAN/prerm"
 chmod 755 "$root"
-dpkg-deb --root-owner-group --build "$root" "dist/ubuntu-cleaner_${version}_all.deb"
+dpkg-deb --root-owner-group --build "$root" "dist/cocleaner_${version}_all.deb"

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=CoCleaner
+Comment=Clean caches and leftovers, uninstall apps with their data, free memory
+Exec=cocleaner
+Icon=cocleaner
+Categories=System;Utility;
+Keywords=cache;temp;junk;uninstall;remove;memory;ram;disk;space;
+StartupNotify=true
