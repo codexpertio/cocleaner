@@ -96,6 +96,16 @@ def powershell(script: str, **values: str) -> str:
     return done.stdout
 
 
+def later(script: str, **values: str) -> None:
+    """Start a script that goes on after this program has ended."""
+    subprocess.Popen(
+        [system_program(r"WindowsPowerShell\v1.0\powershell.exe"), "-NoProfile", "-NonInteractive", "-Command", script],
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=windows_folder(),
+        env={**os.environ, **{f"CC_{k.upper()}": v for k, v in values.items()}},
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
+
+
 def command(*words: str) -> str:
     """Command that starts this program again, packaged or from source."""
     if getattr(sys, "frozen", False):

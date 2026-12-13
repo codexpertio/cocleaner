@@ -173,7 +173,7 @@ The CLI comes first so the deletion logic is proven before a GUI sits on top of 
 
 ### Status
 
-M1 to M7 are built (version 1.0.0). Not built: unused Flatpak runtimes, saved snap snapshots, and everything under "Later".
+M1 to M7 are built (version 1.1.0). Not built: unused Flatpak runtimes, saved snap snapshots, and everything under "Later".
 Tested in an Ubuntu 24.04 container: install, APT removal, system cleaning, the window, `pkexec`. Not tested for real: removing snaps and Flatpaks, journal trimming, Docker cleanup, clearing swap, dropping the file cache, the low memory alert.
 
 ## Windows version
@@ -184,6 +184,10 @@ The window, command line and `core` are shared. `platform.py` picks the Ubuntu o
 - System items go through a helper started with the administrator prompt. It takes rule ids and item keys over a named pipe, scans again by itself, and deletes only what no normal user could swap for a link.
 - It installs to Program Files, so that no normal program can change the helper.
 - No registry cleaning. CoCleaner's only own registry value starts the memory alert at sign-in.
+
+## Updates
+
+GitHub's "latest release" is the only source. A file counts only with our exact name and address, and the SHA-256 that GitHub reports. On Ubuntu the root helper asks GitHub and downloads by itself, so the window cannot hand it a file. On Windows the setup file stays locked against changes from the check until it runs. Releases are not signed yet, so whoever controls the GitHub project controls updates.
 
 ## 9. Testing
 

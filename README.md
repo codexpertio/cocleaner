@@ -6,9 +6,9 @@ temp files and leftovers, and removes only what you approve.
 > Independent open source project. Not affiliated with Canonical, Microsoft or
 > the makers of CCleaner.
 
-![Overview page showing how much space can be freed and the largest items](docs/screenshots/overview.png)
-
-![The same app on Windows](docs/screenshots/windows.png)
+| Ubuntu | Windows |
+|---|---|
+| ![Overview page showing how much space can be freed and the largest items, on Ubuntu](docs/screenshots/overview.png) | ![Overview page showing how much space can be freed and the largest items, on Windows](docs/screenshots/windows-overview.png) |
 
 ## What it does
 
@@ -37,25 +37,37 @@ Download the file for your system from the
 In a terminal, go to the download folder and run:
 
 ```bash
-sudo apt install ./cocleaner_1.0.0_all.deb
+sudo apt install ./cocleaner_*_all.deb
 ```
 
-Then open **CoCleaner** from the app menu. To update, install the newer file
-the same way.
+Then open **CoCleaner** from the app menu.
 
 ### Windows 10 or 11 (64-bit)
 
-Download and open `CoCleaner-Setup-1.0.0.exe`, then open **CoCleaner** from the
-Start menu. To update, run the newer setup the same way.
+Download and open the `CoCleaner-Setup` file, then open **CoCleaner** from the
+Start menu.
 
 The file is not signed, so Windows may show "Windows protected your PC". If you
 downloaded it from the Releases page above, choose **More info → Run anyway**.
+
+### Updates
+
+From version 1.1.0, CoCleaner tells you when a new version is out. Click
+**Update** in the bar at the top and approve it. The app checks the download,
+installs it and opens again.
+
+It asks GitHub once a day and sends nothing about you. To stop that, turn off
+**Preferences → Check for updates**. You can still look yourself with
+**menu → Check for Updates**. Version 1.0.0 cannot do this yet, so install the
+next version by hand once.
 
 ## Use
 
 ### Clean up
 
-![Clean page with safe items ticked and others marked for review](docs/screenshots/clean.png)
+| Ubuntu | Windows |
+|---|---|
+| ![Clean page with safe items ticked and others marked for review, on Ubuntu](docs/screenshots/clean.png) | ![Clean page with safe items ticked and others marked for review, on Windows](docs/screenshots/windows-clean.png) |
 
 1. Open **Clean**. The app scans first and changes nothing.
 2. Click the arrow on a row to see exactly what is in it.
@@ -72,7 +84,9 @@ Your password is asked only when system files are selected.
 
 ### Uninstall an app
 
-![Uninstall page listing an app, its package and its data](docs/screenshots/uninstall.png)
+| Ubuntu | Windows |
+|---|---|
+| ![Uninstall page listing an app, its package and its data, on Ubuntu](docs/screenshots/uninstall.png) | ![Uninstall page listing an app, its package and its data, on Windows](docs/screenshots/windows-uninstall.png) |
 
 1. Open **Uninstall** and pick an app.
 2. Check the packages and app data listed. Untick any data you want to keep.
@@ -123,6 +137,7 @@ Commands that remove things only show what they would do until you add `--apply`
 | `cocleaner uninstall NAME --keep-data --apply` | Remove an app, keep its data |
 | `cocleaner memory` | Show what uses memory |
 | `cocleaner history` | Show what was removed |
+| `cocleaner update --apply` | Install the newest version |
 | `sudo cocleaner --user NAME scan` | Scan another user's home |
 
 On Windows, use `"C:\Program Files\CoCleaner\cocleaner-cli.exe"` instead of
@@ -162,7 +177,7 @@ The last two lines remove your preferences, history and memory alert.
 git clone https://github.com/codexpertio/cocleaner.git
 cd cocleaner
 packaging/build-deb.sh
-sudo apt install ./dist/cocleaner_1.0.0_all.deb
+sudo apt install ./dist/cocleaner_*_all.deb
 ```
 
 On Windows, install [Inno Setup 6](https://jrsoftware.org/isinfo.php) and

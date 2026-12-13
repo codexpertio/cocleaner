@@ -190,6 +190,13 @@ def preferences(window) -> Adw.PreferencesDialog:
     alert.add(spin("Alert when available memory is below", "low_memory_mb", 256, 64000, 256, "MB"))
     sheet.add(alert)
 
+    updates = group("Updates")
+    look = Adw.SwitchRow(title="Check for updates", subtitle="Asks GitHub once a day. Nothing is installed without you")
+    look.set_active(settings.check_updates)
+    look.connect("notify::active", lambda l, _: keep("check_updates", l.get_active()))
+    updates.add(look)
+    sheet.add(updates)
+
     never = group("Folders never to touch")
     listing = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
     listing.add_css_class("boxed-list")

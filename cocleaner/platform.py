@@ -7,7 +7,7 @@ The window and the command line import from here and work on both systems.
 import os
 
 if os.name == "nt":
-    from .windows import apps, helper, memory, monitor
+    from .windows import apps, helper, memory, monitor, update as updater
     from .windows.context import WinContext as Context, target_uid
     from .windows.native import open_trash, show_in_folder
     from .windows.rules import all_rules
@@ -17,7 +17,7 @@ if os.name == "nt":
     TO_TRASH = "to the Recycle Bin"
     NEEDS_ROOT = "needs administrator approval"
 else:
-    from . import apps, helper, memory
+    from . import apps, helper, memory, update as updater
     from .core.context import Context, target_uid
     from .desktop import open_trash, show_in_folder
     from .memory import monitor

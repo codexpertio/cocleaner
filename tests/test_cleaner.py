@@ -1,5 +1,6 @@
 """Everything runs inside a temporary fake root and home. Nothing real is touched."""
 
+import hashlib
 import io
 import os
 import sys
@@ -16,7 +17,7 @@ if sys.platform == "win32":
 from cocleaner import memory
 from cocleaner.apps import App, find_data, list_apps, make_plan, remove_package, uninstall
 from cocleaner.cli.main import main, printable
-from cocleaner.core import history
+from cocleaner.core import history, update
 from cocleaner.core.cleaner import clean
 from cocleaner.core.context import ActionError, Context
 from cocleaner.core.safety import UnsafePath, check_removable
@@ -477,6 +478,72 @@ class Preferences(FakeSystem):
         self.assertEqual((found.temp_days, found.journal_mb, found.exclude, found.expert), (1, 200, ["/abs"], False))
         found.save(self.home)
         self.assertEqual(Settings.load(self.home), found)
+
+
+class Update(FakeSystem):
+    VERSION = "99.0.0"
+
+    def answer(self, **changes):
+        name = update.FILE.format(self.VERSION)
+        asset = {"name": name, "browser_download_url": f"{update.FILES}v{self.VERSION}/{name}", "digest": "sha256:" + "a" * 64}
+        return {"tag_name": f"v{self.VERSION}", "assets": [{**asset, **changes}]}
+
+    def test_only_our_own_files_with_a_checksum(self):
+        self.assertTrue(update.is_newer(update.parse(self.answer())))
+        for bad in (
+            {"digest": None}, {"digest": "md5:1"}, {"name": "other.deb"},
+            {"browser_download_url": "https://example.com/" + update.FILE.format(self.VERSION)},
+        ):
+            self.assertIsNone(update.parse(self.answer(**bad)), bad)
+        for bad in (None, [], {}, {"tag_name": "v1.0"}, {"tag_name": "v1.0.0;rm"}):
+            self.assertIsNone(update.parse(bad))
+
+    def test_version_order(self):
+        self.assertGreater(update.number("1.10.0"), update.number("1.9.9"))
+        self.assertFalse(update.is_newer(update.Release(update.__version__, "", "")))
+        self.assertFalse(update.is_newer(update.Release("0.0.1", "", "")))
+
+    def test_asks_once_a_day(self):
+        memory = self.home / "state/update.json"
+        release = update.parse(self.answer())
+        with mock.patch.object(update, "latest", return_value=release) as ask:
+            self.assertEqual([update.find(memory) for _ in range(3)], [release] * 3)
+            self.assertEqual(ask.call_count, 1)
+            with mock.patch.object(update.time, "time", return_value=time.time() + 90_000):
+                update.find(memory)
+            self.assertEqual(ask.call_count, 2)
+
+    def fetch(self, data, sha256):
+        answer = mock.MagicMock(headers={"Content-Length": str(len(data))})
+        answer.__enter__.return_value = answer
+        answer.read.side_effect = [data, b""]
+        with mock.patch.object(update, "_open", return_value=answer):
+            return update.download(update.Release(self.VERSION, "", sha256), self.home)
+
+    def test_damaged_download_is_refused(self):
+        data = b"setup"
+        self.assertEqual(self.fetch(data, hashlib.sha256(data).hexdigest()).read_bytes(), data)
+        with self.assertRaises(ActionError):
+            self.fetch(data, "b" * 64)
+
+    def test_helper_decides_for_itself(self):
+        from cocleaner.update import install_as_root
+
+        ours = update.parse(self.answer())
+        acted = []
+        self.ctx.act = acted.append
+        fetched = mock.patch.object(update, "download", side_effect=lambda _, folder, __: folder / "x.deb")
+        for found, asked, package in (
+            (update.Release("0.0.1", "", ""), "0.0.1", "cocleaner"), (ours, "98.0.0", "cocleaner"), (ours, self.VERSION, "evil"),
+        ):
+            self.ctx.run = lambda _, name=package: f"Package: {name}\nVersion: {self.VERSION}\n"
+            with mock.patch.object(update, "latest", return_value=found), fetched, self.assertRaises(ActionError):
+                install_as_root(self.ctx, asked, lambda _: None)
+        self.assertEqual(acted, [])
+        self.ctx.run = lambda _: f"Package: cocleaner\nVersion: {self.VERSION}\n"
+        with mock.patch.object(update, "latest", return_value=ours), fetched:
+            install_as_root(self.ctx, self.VERSION, lambda _: None)
+        self.assertEqual(acted[0][:2], ["apt-get", "install"])
 
 
 if __name__ == "__main__":

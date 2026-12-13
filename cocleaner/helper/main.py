@@ -7,7 +7,7 @@ import os
 import select
 import sys
 
-from .. import memory
+from .. import memory, update
 from ..apps import remove_package
 from ..core.context import Context
 from ..core.settings import Settings
@@ -72,6 +72,15 @@ def _memory(ctx: Context, action: dict) -> None:
     _send({"rule": "memory", "key": name, "error": error})
 
 
+def _update(ctx: Context, action: dict) -> None:
+    version, error = str(action.get("version")), ""
+    try:
+        update.install_as_root(ctx, version, lambda text: _send({"progress": text}))
+    except Exception as exc:  # noqa: BLE001 - reported to the user
+        error = str(exc) or type(exc).__name__
+    _send({"rule": "update", "key": version, "error": error})
+
+
 def main() -> int:
     if os.geteuid() != 0:
         print("This helper must run as root.", file=sys.stderr)
@@ -92,7 +101,7 @@ def main() -> int:
     except (ValueError, KeyError, TypeError):
         print("Bad request.", file=sys.stderr)
         return 2
-    handlers = {"clean": _clean, "uninstall": _uninstall, "memory": _memory}
+    handlers = {"clean": _clean, "uninstall": _uninstall, "memory": _memory, "update": _update}
     for action in actions:
         # A fresh look at the system for every step.
         ctx = Context(settings=settings)

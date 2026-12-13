@@ -14,6 +14,7 @@ LIMITS = {"temp_days": (1, 365), "journal_mb": (50, 10_000), "low_memory_mb": (2
 @dataclass
 class Settings:
     expert: bool = False
+    check_updates: bool = True
     temp_days: int = 7
     journal_mb: int = 200
     low_memory: bool = False
@@ -26,7 +27,7 @@ class Settings:
         found = cls()
         if not isinstance(data, dict):
             return found
-        for name in ("expert", "low_memory"):
+        for name in ("expert", "low_memory", "check_updates"):
             if isinstance(data.get(name), bool):
                 setattr(found, name, data[name])
         for name, (low, high) in LIMITS.items():

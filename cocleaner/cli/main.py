@@ -7,13 +7,13 @@ import sys
 from pathlib import Path
 
 from .. import __version__
-from ..core import history
+from ..core import history, update
 from ..core.cleaner import clean
 from ..core.context import ActionError
 from ..core.models import SIGN_OUT, Method, Risk, total_size
 from ..core.scanner import Result, scan
 from ..core.sizes import human
-from ..platform import TO_TRASH, WINDOWS, Context, all_rules, apps, helper, memory, monitor, target_uid
+from ..platform import TO_TRASH, WINDOWS, Context, all_rules, apps, helper, memory, monitor, target_uid, updater
 
 if not WINDOWS:
     import pwd
@@ -64,6 +64,8 @@ def _parser() -> argparse.ArgumentParser:
         internal.add_argument("address")
         internal.add_argument("key")
     commands.add_parser("monitor", help="low memory alert (started by the app)")
+    fresh = commands.add_parser("update", help="look for a new version of CoCleaner")
+    fresh.add_argument("--apply", action="store_true", help="download and install it")
     commands.add_parser("gui", help="open the window")
     commands.add_parser("history", help="show what was removed")
     return parser
@@ -311,6 +313,22 @@ def _history(args, parser) -> int:
     return 0
 
 
+def _update(args, parser) -> int:
+    release = update.latest()
+    if not update.is_newer(release):
+        print(f"You have the newest version, {__version__}.")
+        return 0
+    print(f"CoCleaner {release.version} is available. You have {__version__}.")
+    if not args.apply:
+        print("Add --apply to install it.")
+    elif not updater.can_install():
+        print(f"Download it from {update.PAGE}")
+    else:
+        updater.install(_context(target_uid()), release, lambda text: print(f"{text}..."))
+        print("The setup is running." if WINDOWS else "Installed.")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = _parser()
     args = parser.parse_args(argv)
@@ -324,7 +342,7 @@ def main(argv: list[str] | None = None) -> int:
         return helper.main(args.address, args.key)
     commands = {
         "scan": _scan, "clean": _clean, "apps": _apps, "uninstall": _uninstall,
-        "memory": _memory, "history": _history,
+        "memory": _memory, "history": _history, "update": _update,
     }
     try:
         return commands[args.command](args, parser)
