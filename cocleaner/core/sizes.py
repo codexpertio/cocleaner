@@ -22,7 +22,7 @@ class Usage:
 
     def add(self, path: str, st: os.stat_result) -> None:
         inode = (st.st_dev, st.st_ino)
-        size = st.st_blocks * 512 if hasattr(st, "st_blocks") else st.st_size
+        size = st.st_size if os.name == "nt" else st.st_blocks * 512
         if stat.S_ISDIR(st.st_mode) or st.st_nlink <= 1:
             self.plain[inode] = size
         else:
@@ -43,7 +43,10 @@ class Usage:
 
 def extended(path: str) -> str:
     """Windows refuses paths over 260 characters unless they are written this way."""
-    return path if os.name != "nt" or path.startswith("\\\\") else "\\\\?\\" + path
+    if os.name != "nt":
+        return path
+    path = path.replace("/", "\\")  # Python uses / when started from Git Bash
+    return path if path.startswith("\\\\") else "\\\\?\\" + path
 
 
 def measure(*paths: Path) -> Usage:

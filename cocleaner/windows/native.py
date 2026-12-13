@@ -146,6 +146,7 @@ def open_trash() -> None:
 
 
 def show_in_folder(_window, path: Path) -> None:
+    path = str(path).replace("/", "\\")
     subprocess.Popen(f'"{windows_folder() / "explorer.exe"}" /select,"{path}"')
 
 

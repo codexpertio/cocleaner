@@ -3,6 +3,7 @@
 AppId={{6C0F3B1E-5B0B-4A7B-9C33-1B0C3E0D7A51}
 AppName=CoCleaner
 AppVersion={#Version}
+UninstallDisplayName=CoCleaner
 AppPublisher=CoCleaner
 AppPublisherURL=https://github.com/codexpertio/cocleaner
 DefaultDirName={autopf}\CoCleaner

@@ -118,7 +118,7 @@ def recycle(path: Path) -> None:
     """Move to the Recycle Bin. Windows asks first if it would have to delete instead."""
     silent, no_confirm, undo, no_errors, warn = 0x4, 0x10, 0x40, 0x400, 0x4000
     request = _FileOperation(
-        wFunc=3, pFrom=f"{path}\0", fFlags=silent | no_confirm | undo | no_errors | warn
+        wFunc=3, pFrom=str(path).replace("/", "\\") + "\0", fFlags=silent | no_confirm | undo | no_errors | warn
     )
     code = ctypes.windll.shell32.SHFileOperationW(ctypes.byref(request))
     if code or request.fAnyOperationsAborted or os.path.lexists(path):

@@ -186,7 +186,7 @@ def _clean(args, parser) -> int:
     trash = [i for rule, i in ready if rule.method is Method.TRASH]
     delete = [i for rule, i in ready if rule.method is not Method.TRASH]
     print(f"\nDelete permanently: {len(delete)} item(s), {human(total_size(delete))}")
-    print(f"Move to Trash:      {len(trash)} item(s), {human(total_size(trash))}")
+    print(f"{'Move ' + TO_TRASH + ':':<19} {len(trash)} item(s), {human(total_size(trash))}")
     logins = sorted({rule.title for rule, _ in ready if rule.signs_out})
     if logins:
         print(f"WARNING: {SIGN_OUT} Affects: {', '.join(logins)}.")
