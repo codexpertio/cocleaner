@@ -6,9 +6,12 @@ temp files and leftovers, and removes only what you approve.
 > Independent open source project. Not affiliated with Canonical, Microsoft or
 > the makers of CCleaner.
 
-| Ubuntu | Windows |
-|---|---|
-| ![Overview page showing how much space can be freed and the largest items, on Ubuntu](docs/screenshots/overview.png) | ![Overview page showing how much space can be freed and the largest items, on Windows](docs/screenshots/windows-overview.png) |
+<p>
+  <img src="docs/screenshots/overview.png" width="49%" alt="Overview page showing how much space can be freed and the largest items, on Ubuntu">
+  <img src="docs/screenshots/windows-overview.png" width="49%" alt="Overview page showing how much space can be freed and the largest items, on Windows">
+</p>
+
+*Ubuntu on the left, Windows on the right.*
 
 ## What it does
 
@@ -64,9 +67,10 @@ It asks GitHub once a day and sends nothing about you. To stop that, turn off
 
 ### Clean up
 
-| Ubuntu | Windows |
-|---|---|
-| ![Clean page with safe items ticked and others marked for review, on Ubuntu](docs/screenshots/clean.png) | ![Clean page with safe items ticked and others marked for review, on Windows](docs/screenshots/windows-clean.png) |
+<p>
+  <img src="docs/screenshots/clean.png" width="49%" alt="Clean page with safe items ticked and others marked for review, on Ubuntu">
+  <img src="docs/screenshots/windows-clean.png" width="49%" alt="Clean page with safe items ticked and others marked for review, on Windows">
+</p>
 
 1. Open **Clean**. The app scans first and changes nothing.
 2. Click the arrow on a row to see exactly what is in it.
@@ -83,9 +87,10 @@ Your password is asked only when system files are selected.
 
 ### Uninstall an app
 
-| Ubuntu | Windows |
-|---|---|
-| ![Uninstall page listing an app, its package and its data, on Ubuntu](docs/screenshots/uninstall.png) | ![Uninstall page listing an app, its package and its data, on Windows](docs/screenshots/windows-uninstall.png) |
+<p>
+  <img src="docs/screenshots/uninstall.png" width="49%" alt="Uninstall page listing an app, its package and its data, on Ubuntu">
+  <img src="docs/screenshots/windows-uninstall.png" width="49%" alt="Uninstall page listing an app, its package and its data, on Windows">
+</p>
 
 1. Open **Uninstall** and pick an app.
 2. Check the packages and app data listed. Untick any data you want to keep.
