@@ -18,6 +18,7 @@ from ..core.scanner import scan
 from ..core.sizes import human
 from .context import WinContext
 from .rules import all_rules
+from .uninstall import UninstallPage
 
 TICK = {"all": "☑", "some": "◪", "none": "☐", "blocked": "–"}
 RISK = {Risk.SAFE: "Safe", Risk.REVIEW: "Review first"}
@@ -37,7 +38,7 @@ class App(tk.Tk):
         super().__init__()
         self.context = context
         self.title("CoCleaner")
-        self.results, self.picked = [], {}
+        self.results, self.picked, self.lines = [], {}, {}
         self.busy = False
         self.answers: queue.Queue = queue.Queue()
         scale = self.winfo_fpixels("1i") / 96
@@ -50,14 +51,18 @@ class App(tk.Tk):
 
         pad = int(14 * scale)
         ttk.Style(self).configure("Treeview", rowheight=int(26 * scale))
-        top = ttk.Frame(self, padding=pad)
+        self.tabs = ttk.Notebook(self)
+        self.tabs.pack(fill="both", expand=True)
+        page = ttk.Frame(self.tabs)
+        self.tabs.add(page, text="  Clean  ")
+        top = ttk.Frame(page, padding=pad)
         top.pack(fill="x")
         self.heading = ttk.Label(top, font=("Segoe UI", 16, "bold"))
         self.heading.pack(anchor="w")
         self.detail = ttk.Label(top, wraplength=int(780 * scale))
         self.detail.pack(anchor="w")
 
-        bottom = ttk.Frame(self, padding=pad)
+        bottom = ttk.Frame(page, padding=pad)
         bottom.pack(side="bottom", fill="x")
         self.go = ttk.Button(bottom, text="Clean…", command=self.ask)
         self.go.pack(side="right")
@@ -68,7 +73,7 @@ class App(tk.Tk):
         self.summary.pack(side="left")
         self.progress = ttk.Progressbar(self, mode="indeterminate")
 
-        middle = ttk.Frame(self, padding=(pad, 0))
+        middle = ttk.Frame(page, padding=(pad, 0))
         middle.pack(fill="both", expand=True)
         self.tree = ttk.Treeview(middle, columns=("size", "note"), selectmode="browse")
         for column, text, width, stretch in (
@@ -82,14 +87,24 @@ class App(tk.Tk):
         self.tree.pack(fill="both", expand=True)
         self.tree.bind("<Button-1>", self._clicked)
         self.tree.bind("<space>", lambda _: self.toggle(self.tree.focus()))
-        self.bind("<F5>", lambda _: self.rescan())
+        self.uninstall = UninstallPage(self, scale)
+        self.tabs.add(self.uninstall, text="  Uninstall  ")
+        self.tabs.bind("<<NotebookTabChanged>>", lambda _: self._open_tab())
+        self.bind("<F5>", lambda _: self.uninstall.load() if self._on_uninstall() else self.rescan())
         self.protocol("WM_DELETE_WINDOW", self._close)
         self.after(50, self._listen)
         self.rescan()
 
+    def _on_uninstall(self) -> bool:
+        return self.tabs.index("current") == 1
+
+    def _open_tab(self) -> None:
+        if self._on_uninstall() and not self.uninstall.loaded:
+            self.uninstall.load()
+
     # ------------------------------------------------------------ threads
 
-    def _background(self, work, done) -> None:
+    def background(self, work, done) -> None:
         self._set_busy(True)
 
         def run():
@@ -107,6 +122,7 @@ class App(tk.Tk):
                 done, result, error = self.answers.get_nowait()
                 self._set_busy(False)
                 done(result, error)
+                self._open_tab()  # the tab may have been opened while something else ran
         except queue.Empty:
             pass
         finally:
@@ -121,11 +137,14 @@ class App(tk.Tk):
         self.again.state(["disabled" if busy else "!disabled"])
         if busy:
             self.go.state(["disabled"])
-            self.progress.pack(side="bottom", fill="x")
+            self.progress.pack(side="bottom", fill="x", before=self.tabs)
             self.progress.start()
         else:
             self.progress.stop()
             self.progress.pack_forget()
+            if self.results:
+                self._draw()
+        self.uninstall.refresh()
 
     # ------------------------------------------------------------ the list
 
@@ -134,7 +153,7 @@ class App(tk.Tk):
             return
         self.heading["text"] = "Looking for things to clean…"
         self.detail["text"] = "Nothing is changed."
-        self._background(lambda: scan(self.context(), all_rules()), self._scanned)
+        self.background(lambda: scan(self.context(), all_rules()), self._scanned)
 
     def _scanned(self, results, error) -> None:
         if error:
@@ -234,7 +253,7 @@ class App(tk.Tk):
 
         self.heading["text"] = "Cleaning…"
         self.detail["text"] = ""
-        self._background(work, self._cleaned)
+        self.background(work, self._cleaned)
 
     def _cleaned(self, report, error) -> None:
         if error:

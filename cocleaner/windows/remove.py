@@ -20,7 +20,7 @@ UNFINISHED = re.compile(r".*\.[0-9a-f]{8}\.cocleaner")
 # Neither these folders nor anything containing them may be removed.
 KEEP = (
     "AppData", "AppData/Local", "AppData/LocalLow", "AppData/Roaming", "AppData/Local/Temp",
-    "AppData/Local/Microsoft", "AppData/Local/Packages", "AppData/Local/Programs", "Downloads",
+    "AppData/Local/Microsoft", "AppData/Roaming/Microsoft", "AppData/Local/Packages", "AppData/Local/Programs", "Downloads",
 )
 # Nothing inside these may be removed.
 PRIVATE = ("Desktop", "Documents", "Pictures", "Music", "Videos", "OneDrive", ".ssh", ".gnupg")

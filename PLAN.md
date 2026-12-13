@@ -178,7 +178,7 @@ Tested in an Ubuntu 24.04 container: install, APT removal, system cleaning, the 
 
 ## Windows version
 
-Shares `core` (sizes, scanning, history, settings) with Ubuntu. Rules, removal and the window live in `cocleaner/windows`. First version: the signed-in user's own files only, no admin rights. Later: Windows Update cache, uninstaller with app data, memory. Never: registry cleaning.
+Shares `core` (sizes, scanning, history, settings) with Ubuntu. Rules, removal and the window live in `cocleaner/windows`. First version: the signed-in user's own files only, no admin rights. Apps are removed by their own uninstaller; data found by name in AppData then goes to the Recycle Bin if the user agrees. Later: Windows Update cache, Store apps, memory. Never: registry cleaning.
 
 ## 9. Testing
 

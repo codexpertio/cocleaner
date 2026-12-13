@@ -17,12 +17,12 @@ temp files and leftovers, and removes only what you approve.
 | Trash or Recycle Bin, downloaded installers | Yes | Yes |
 | History of everything removed | Yes | Yes |
 | System files: logs, APT cache, old snaps, old kernels | Yes | Not yet |
-| Uninstall apps together with their data | Yes | Not yet |
+| Uninstall apps together with their data | Yes | Yes, except Store apps |
 | See and free memory | Yes | Not yet |
 | Command line | Yes | Not yet |
 
 The Windows version is new. It only touches your own files and never needs
-administrator rights. It does not clean the registry, on purpose: that frees
+administrator rights itself; an app's own uninstaller may ask for them. It does not clean the registry, on purpose: that frees
 almost nothing and can break Windows.
 
 ## Install
@@ -57,6 +57,10 @@ downloaded it from the Releases page above, choose **More info → Run anyway**.
 Close your browser first to clean its cache. Files that a program is using are
 left alone. Installers go to the Recycle Bin; everything else is deleted
 permanently.
+
+To uninstall an app, open the **Uninstall** tab, pick the app and click
+**Uninstall…**. The app's own uninstaller opens; follow its steps. Then CoCleaner
+shows the data the app left behind. What you leave ticked goes to the Recycle Bin.
 
 ## Use on Ubuntu
 
@@ -96,8 +100,9 @@ ready. Look at "available" instead.
 
 ## Before you delete: sign-outs and lost data
 
-On Windows, CoCleaner does not remove logins. The rest of this section is about
-Ubuntu.
+On Windows, cleaning does not remove logins. Removing an app's data after
+uninstalling it does: you are signed out of that app and lose its settings. The
+rest of this section is about Ubuntu.
 
 | Action | What happens to your logins |
 |---|---|
