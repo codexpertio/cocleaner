@@ -1,0 +1,30 @@
+name: GTK trial
+on: { push: { branches: [windows-gtk] } }
+permissions: { contents: read }
+jobs:
+  trial:
+    runs-on: windows-latest
+    defaults: { run: { shell: "msys2 {0}" } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          install: mingw-w64-ucrt-x86_64-gtk4 mingw-w64-ucrt-x86_64-libadwaita mingw-w64-ucrt-x86_64-python-gobject mingw-w64-ucrt-x86_64-python mingw-w64-ucrt-x86_64-pyinstaller
+      - run: python -V; pyinstaller --version; python -c "import os,sys;print(os.name,sys.platform,repr(os.sep))"; env -u MSYSTEM python -c "import os;print(repr(os.sep))"
+      - run: |
+          printf 'a = Analysis(["packaging/windows/trial.py"], hooksconfig={"gi": {"module-versions": {"Gtk": "4.0", "Gdk": "4.0", "GdkPixbuf": "2.0"}, "icons": ["Adwaita"], "themes": [], "languages": ["en"]}})\npyz = PYZ(a.pure)\nexe = EXE(pyz, a.scripts, exclude_binaries=True, name="trial", console=False)\nCOLLECT(exe, a.binaries, a.datas, name="trial")\n' > trial.spec
+          pyinstaller --noconfirm trial.spec 2>&1 | tail -25
+          du -sh dist/trial; find dist/trial -type f -printf '%s %p\n' | sort -rn | head -40; du -sh dist/trial/_internal/share/* dist/trial/_internal/lib/*
+      - shell: pwsh
+        run: |
+          $p = Start-Process dist\trial\trial.exe -PassThru -RedirectStandardError err.txt
+          Start-Sleep 12; "exited: $($p.HasExited)"; Get-Content err.txt
+          Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+          $b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object Drawing.Bitmap $b.Width,$b.Height
+          [Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location,[Drawing.Point]::Empty,$b.Size); $i.Save("$PWD\shot.png")
+          (Get-ChildItem "C:\Program Files (x86)\Inno Setup*\ISCC.exe" -ErrorAction SilentlyContinue).FullName
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shot, path: shot.png }
