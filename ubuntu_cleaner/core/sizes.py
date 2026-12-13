@@ -1,0 +1,89 @@
+"""Disk usage that only counts space that removal would really free."""
+
+from __future__ import annotations
+
+import os
+import stat
+from dataclasses import dataclass, field
+from pathlib import Path
+
+
+@dataclass
+class Usage:
+    """Blocks used by a set of files, aware of hard links.
+
+    A file with several links is counted only once every link to it is part
+    of the set. Removing fewer than all links frees nothing.
+    """
+
+    plain: dict[tuple[int, int], int] = field(default_factory=dict)
+    linked: dict[tuple[int, int], tuple[int, int, set[str]]] = field(default_factory=dict)
+    unreadable: int = 0
+
+    def add(self, path: str, st: os.stat_result) -> None:
+        inode = (st.st_dev, st.st_ino)
+        size = st.st_blocks * 512
+        if stat.S_ISDIR(st.st_mode) or st.st_nlink <= 1:
+            self.plain[inode] = size
+        else:
+            paths = self.linked.setdefault(inode, (size, st.st_nlink, set()))[2]
+            paths.add(path)
+
+    def merge(self, other: "Usage") -> None:
+        self.plain.update(other.plain)
+        for inode, (size, links, paths) in other.linked.items():
+            self.linked.setdefault(inode, (size, links, set()))[2].update(paths)
+        self.unreadable += other.unreadable
+
+    @property
+    def reclaimable(self) -> int:
+        shared = sum(size for size, links, paths in self.linked.values() if len(paths) >= links)
+        return sum(self.plain.values()) + shared
+
+
+def measure(*paths: Path) -> Usage:
+    """Measure files and folders without following symlinks or leaving the disk."""
+    usage = Usage()
+    for top in paths:
+        try:
+            st = os.lstat(top)
+        except FileNotFoundError:
+            continue
+        except OSError:
+            usage.unreadable += 1
+            continue
+        usage.add(str(top), st)
+        if stat.S_ISDIR(st.st_mode):
+            _walk(str(top), st.st_dev, usage)
+    return usage
+
+
+def _walk(folder: str, device: int, usage: Usage) -> None:
+    pending = [folder]
+    while pending:
+        try:
+            with os.scandir(pending.pop()) as entries:
+                for entry in entries:
+                    try:
+                        st = entry.stat(follow_symlinks=False)
+                    except OSError:
+                        usage.unreadable += 1
+                        continue
+                    if st.st_dev != device:
+                        continue
+                    usage.add(entry.path, st)
+                    if stat.S_ISDIR(st.st_mode):
+                        pending.append(entry.path)
+        except OSError:
+            usage.unreadable += 1
+
+
+def human(size: int | None) -> str:
+    if size is None:
+        return "?"
+    value = float(size)
+    for unit in ("B", "KB", "MB", "GB"):
+        if value < 1024:
+            return f"{value:.0f} {unit}" if unit in ("B", "KB") else f"{value:.1f} {unit}"
+        value /= 1024
+    return f"{value:.1f} TB"

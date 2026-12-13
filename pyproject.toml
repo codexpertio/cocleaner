@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ubuntu-cleaner"
+dynamic = ["version"]
+description = "Review and remove caches, temp files and leftovers on Ubuntu"
+readme = "README.md"
+license = { text = "GPL-3.0-only" }
+requires-python = ">=3.12"
+
+[project.scripts]
+ubuntu-cleaner = "ubuntu_cleaner.cli.main:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "ubuntu_cleaner.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["ubuntu_cleaner*"]
