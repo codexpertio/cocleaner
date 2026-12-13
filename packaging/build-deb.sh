@@ -18,7 +18,7 @@ install -Dm644 packaging/cocleaner.svg -t "$root/usr/share/icons/hicolor/scalabl
 install -m644 README.md "$root/usr/share/doc/cocleaner/README.md"
 cat > "$root/usr/share/doc/cocleaner/copyright" <<'COPYRIGHT'
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
-Source: https://github.com/mukto90/ubuntu-cleaner
+Source: https://github.com/codexpertio/cocleaner
 
 Files: *
 Copyright: 2026 mukto90

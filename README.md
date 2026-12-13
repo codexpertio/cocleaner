@@ -28,7 +28,7 @@ almost nothing and can break Windows.
 ## Install
 
 Download the file for your system from the
-[Releases page](https://github.com/mukto90/ubuntu-cleaner/releases).
+[Releases page](https://github.com/codexpertio/cocleaner/releases).
 
 ### Ubuntu 24.04 or later
 
@@ -140,7 +140,7 @@ See `cocleaner --help` for the rest.
 - **An app "runs as another user":** it was started with `sudo`. Close it yourself.
 - **Disk space did not change:** empty the Trash.
 
-Found a bug? [Open an issue](https://github.com/mukto90/ubuntu-cleaner/issues)
+Found a bug? [Open an issue](https://github.com/codexpertio/cocleaner/issues)
 with your Ubuntu or Windows version, what you did, and the message you saw. Check the text
 for private folder names before posting.
 
@@ -161,7 +161,7 @@ The last two lines remove your preferences, history and memory alert.
 ## Build it yourself
 
 ```bash
-git clone https://github.com/mukto90/ubuntu-cleaner.git
+git clone https://github.com/codexpertio/cocleaner.git
 cd cocleaner
 packaging/build-deb.sh
 sudo apt install ./dist/cocleaner_1.0.0_all.deb

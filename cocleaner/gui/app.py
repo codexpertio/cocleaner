@@ -156,7 +156,7 @@ class Window(Adw.ApplicationWindow):
     def _about(self) -> None:
         Adw.AboutDialog(
             application_name="CoCleaner", application_icon="cocleaner", version=__version__,
-            license_type=Gtk.License.GPL_3_0_ONLY, website="https://github.com/mukto90/ubuntu-cleaner",
+            license_type=Gtk.License.GPL_3_0_ONLY, website="https://github.com/codexpertio/cocleaner",
             comments="Clean caches and leftovers, uninstall apps with their data, and free memory.\n\n"
             "Not affiliated with Canonical.",
         ).present(self)

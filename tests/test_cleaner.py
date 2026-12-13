@@ -65,6 +65,10 @@ class FakeSystem(unittest.TestCase):
         self.home = self.root / "home/tester"
         self.home.mkdir(parents=True)
         self.ctx = self.context()
+        # The real helper would clean this computer, not the fake one.
+        guard = mock.patch("cocleaner.helper._command", side_effect=AssertionError("real helper called"))
+        guard.start()
+        self.addCleanup(guard.stop)
 
     def context(self):
         return Context(self.home, self.root, fake_run, kernel="7.0", search_path="")
@@ -256,6 +260,7 @@ class Cli(FakeSystem):
         out = io.StringIO()
         with mock.patch("cocleaner.cli.main._context", lambda uid: self.context()), \
              mock.patch("cocleaner.cli.main.target_uid", os.getuid), \
+             mock.patch("cocleaner.cli.main.helper.client", lambda *_: lambda actions: {}), \
              mock.patch("builtins.input", lambda _: answer), redirect_stdout(out):
             code = main(list(args))
         return code, out.getvalue()
