@@ -413,15 +413,15 @@ class RealWindows(FakeHome):
     def test_shortcuts(self):
         menu = self.home / "AppData/Roaming/Microsoft/Windows/Start Menu/Programs"
         menu.mkdir(parents=True)
-        there = self.write("program \u00e9.exe")
-        for name, target in (("good", there), ("bad", self.home / "gone \u00e9.exe")):
+        there, gone = self.write("program \u00e9.exe"), self.write("gone \u00e9.exe")
+        for name, target in (("good", there), ("bad", gone)):
             native.powershell(
                 "$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:CC_LINK); $s.TargetPath = $env:CC_TARGET; $s.Save()",
                 link=str(menu / f"{name}.lnk"), target=str(target),
             )
         self.assertEqual(shortcut_target((menu / "good.lnk").read_bytes()).lower(), str(there).lower())
-        ctx = self.ctx
-        self.assertEqual([i.label for i in BrokenShortcuts().scan(ctx)], ["bad"])
+        gone.unlink()
+        self.assertEqual([i.label for i in BrokenShortcuts().scan(self.ctx)], ["bad"])
         self.clean(BrokenShortcuts())
         self.assertEqual([p.name for p in menu.iterdir()], ["good.lnk"])
 
