@@ -404,7 +404,7 @@ def shortcut_target(data: bytes) -> str:
             return ""
 
         def text(offset: int) -> str:
-            return data[at + offset : data.index(b"\0", at + offset)].decode("ascii")
+            return data[at + offset : data.index(b"\0", at + offset)].decode("mbcs" if os.name == "nt" else "ascii")
 
         if header >= 0x24:
             wide = struct.unpack_from("<I", data, at + 0x1C)[0]
@@ -412,7 +412,8 @@ def shortcut_target(data: bytes) -> str:
             while data[end : end + 2] not in (b"\0\0", b""):
                 end += 2
             return data[at + wide : end].decode("utf-16-le")
-        return text(local) + text(suffix)
+        path = text(local) + text(suffix)
+        return "" if "?" in path else path  # a letter the old encoding could not store
     except (struct.error, ValueError, UnicodeDecodeError):
         return ""
 
